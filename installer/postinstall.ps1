@@ -22,6 +22,26 @@ Log "start"
 switch ($Step) {
 
     'python' {
+        # ZAR already on this PC: AXON uses ZAR's engine (same Python and the same packages, already installed and
+        # working) through a folder link, instead of installing/copying gigabytes again.
+        $zarPy = Join-Path $env:LOCALAPPDATA 'ZAR\python'
+        if ((Test-Path -LiteralPath (Join-Path $zarPy 'python.exe')) -and ((Resolve-Path $zarPy).Path -ne $PyDir)) {
+            & (Join-Path $zarPy 'python.exe') -c "import google.genai, numpy, PyQt6" 2>$null
+            if ($LASTEXITCODE -eq 0) {
+                $ok = $false
+                if (Test-Path -LiteralPath $Py) { & $Py -c "import google.genai, numpy, PyQt6" 2>$null; $ok = ($LASTEXITCODE -eq 0) }
+                if (-not $ok) {
+                    if (Test-Path -LiteralPath $PyDir) {
+                        $item = Get-Item -LiteralPath $PyDir -Force
+                        if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { cmd /c rmdir "$PyDir" | Out-Null }
+                        else { Remove-Item -LiteralPath $PyDir -Recurse -Force -ErrorAction SilentlyContinue }
+                    }
+                    cmd /c mklink /J "$PyDir" "$zarPy" | ForEach-Object { Log $_ }
+                    Log "using ZAR's Python engine: $zarPy"
+                }
+                if (Test-Path -LiteralPath $Py) { break }
+            }
+        }
         if (Test-Path -LiteralPath $Py) { Log "python already there"; break }
         $inst = Get-ChildItem -LiteralPath $Tmp -Filter 'python-*-amd64.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
         if (-not $inst) { Log "python installer missing"; exit 1 }
@@ -48,6 +68,14 @@ switch ($Step) {
     }
 
     'packages' {
+        $shared = (Test-Path -LiteralPath $PyDir) -and ((Get-Item -LiteralPath $PyDir -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)
+        if ($shared) {          # ZAR's engine: everything heavy is already there, only check the requirements
+            Pip @('install', '-r', (Join-Path $AppDir 'requirements.txt')) | Out-Null
+            & $Py -m compileall -q $AppDir 2>&1 | Select-Object -Last 3 | ForEach-Object { Log $_ }
+            & $Py -c "import numpy, PyQt6, google.genai" 2>&1 | ForEach-Object { Log $_ }
+            if ($LASTEXITCODE -ne 0) { Log "core packages missing"; exit 1 }
+            break
+        }
         Pip @('install', '--upgrade', 'pip', 'wheel') | Out-Null
         # voice recognition: prebuilt webrtcvad (no C++ compiler needed), then resemblyzer without its source build
         Pip @('install', 'webrtcvad-wheels', 'torch', 'scipy', 'librosa') | Out-Null

@@ -29,7 +29,22 @@ switch ($Step) {
                   'PrependPath=0', 'Shortcuts=0', 'AssociateFiles=0', 'Include_doc=0')
         $p = Start-Process -FilePath $inst.FullName -ArgumentList $pyArgs -Wait -PassThru
         Log "python installer exit $($p.ExitCode)"
-        if (-not (Test-Path -LiteralPath $Py)) { exit 1 }
+        if (-not (Test-Path -LiteralPath $Py)) {
+            # The same Python version is already installed for this user (e.g. by ZAR or Alberto): Windows then
+            # refuses a second copy. A Python folder can be copied as it is, so take a copy of that one.
+            $srcs = @()
+            try { $srcs += (Get-ItemProperty 'HKCU:\Software\Python\PythonCore\3.12\InstallPath' -ErrorAction Stop).'(default)' } catch {}
+            $srcs += @("$env:LOCALAPPDATA\ZAR\python", "$env:LOCALAPPDATA\Alberto\python", "$env:LOCALAPPDATA\Lumi\python",
+                       "$env:LOCALAPPDATA\Programs\Python\Python312")
+            $src = $srcs | Where-Object { $_ -and (Test-Path -LiteralPath (Join-Path $_ 'python.exe')) -and ((Resolve-Path $_).Path -ne $PyDir) } | Select-Object -First 1
+            if ($src) {
+                Log "copying Python from $src"
+                & robocopy.exe $src $PyDir /E /NFL /NDL /NJH /NJS /R:1 /W:1 /XD __pycache__ | Out-Null
+
+            }
+        }
+        if (-not (Test-Path -LiteralPath $Py)) { Log "no python"; exit 1 }
+        & $Py -c "import sys; print(sys.version)" 2>&1 | ForEach-Object { Log $_ }
     }
 
     'packages' {

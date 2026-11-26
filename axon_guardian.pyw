@@ -72,6 +72,44 @@ def heartbeat_age() -> float | None:
         return None
 
 
+# pip name for modules whose import name is different
+PIP_NAMES = {"google": "google-genai", "google.genai": "google-genai", "cv2": "opencv-python", "PIL": "pillow",
+             "yaml": "pyyaml", "bs4": "beautifulsoup4", "docx": "python-docx", "pptx": "python-pptx", "fitz": "pymupdf",
+             "sklearn": "scikit-learn", "win32api": "pywin32", "win32gui": "pywin32", "win32con": "pywin32", "dotenv": "python-dotenv"}
+_last_pkg_fix = 0.0
+
+
+def fix_missing_packages() -> bool:
+    """Self-repair for crashes at start-up because a Python package is missing: install it (and the requirements)."""
+    global _last_pkg_fix
+    import re
+    try:
+        text = (LOGS / "alberto.log").read_text(encoding="utf-8", errors="replace")[-6000:]
+    except Exception:
+        return False
+    i = text.rfind("Traceback (most recent call last)")
+    tail = text[i:] if i >= 0 else ""
+    m = re.search(r"ModuleNotFoundError: No module named '([\w.]+)'|ImportError: cannot import name '(\w+)' from '([\w.]+)'", tail)
+    if not m or time.time() - _last_pkg_fix < 1800:
+        return False
+    _last_pkg_fix = time.time()
+    mod = m.group(1) or f"{m.group(3)}.{m.group(2)}"
+    pkg = PIP_NAMES.get(mod) or PIP_NAMES.get(mod.split(".")[0]) or mod.split(".")[0].replace("_", "-")
+    py = Path(sys.executable)
+    if py.name.lower() == "pythonw.exe" and (py.parent / "python.exe").exists():
+        py = py.parent / "python.exe"
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    log(f"AUTO-REPARACIÓN: falta el paquete «{pkg}» ({mod}): lo instalo junto con los requisitos")
+    for args in ([str(py), "-m", "pip", "install", "-q", "--disable-pip-version-check", pkg],
+                 [str(py), "-m", "pip", "install", "-q", "--disable-pip-version-check", "-r", str(APP / "requirements.txt")]):
+        try:
+            r = subprocess.run(args, capture_output=True, text=True, timeout=1800, creationflags=flags)
+            log(f"pip {' '.join(args[3:6])}… -> {r.returncode} {(r.stderr or '')[-300:].strip()}")
+        except Exception as e:
+            log(f"pip falló: {e}")
+    return True
+
+
 def run_once(env: dict) -> int:
     try:
         HEARTBEAT.unlink()
@@ -143,6 +181,8 @@ def main():
         if len(crashes) > MAX_FAST_CRASHES:
             wait = 300
             log(f"Demasiadas caídas seguidas: espero {wait} s antes de reintentar")
+        if fix_missing_packages():
+            wait = 2
         log(f"AXON se ha caído ({reason}). Reinicio en {wait} s. Mira logs\\alberto.log para el detalle.")
         time.sleep(wait)
 

@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AXON · Personalizar</title>
+<!-- AXON - customise the animated desktop (panels, colour, quick launch, Pomodoro). Opened from the wallpaper. -->
+<style>
+  :root {
+    --bg: #04080a; --card: rgba(8, 20, 18, .7); --line: rgba(159, 224, 176, .16); --line-hi: rgba(159, 224, 176, .4);
+    --accent: #9fe0b0; --ice: #e8fff0; --text: #b9d4c3; --dim: #6f8f7c; --red: #ff6b81;
+    --font: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); font: 14.5px/1.45 var(--font); }
+  body { padding: 20px 22px 28px; background: radial-gradient(ellipse 120% 50% at 50% 0%, #0d2a22 0%, var(--bg) 70%) fixed, var(--bg); }
+  h1 { margin: 0; font-size: 22px; font-weight: 600; color: var(--ice); }
+  .sub { margin: 2px 0 14px; color: var(--dim); font-size: 13.5px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; margin-bottom: 14px; }
+  h2 { margin: 0 0 10px; font-size: 11px; font-weight: 600; letter-spacing: .2em; text-transform: uppercase; color: var(--accent); }
+  .toggles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .tg { display: flex; align-items: center; gap: 10px; padding: 9px 11px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; color: var(--ice); }
+  .tg:hover { border-color: var(--line-hi); }
+  .tg input { accent-color: var(--accent); width: 17px; height: 17px; }
+  .sw { display: flex; gap: 10px; flex-wrap: wrap; }
+  .sw button { width: 40px; height: 40px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; box-shadow: inset 0 0 0 2px rgba(0,0,0,.35); }
+  .sw button.on { border-color: var(--ice); }
+  .list { display: flex; flex-direction: column; gap: 6px; }
+  .item { display: flex; align-items: center; gap: 8px; padding: 7px 8px 7px 12px; border: 1px solid var(--line); border-radius: 10px; color: var(--ice); }
+  .item .n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .item .n small { color: var(--dim); margin-left: 6px; }
+  .ib { width: 30px; height: 30px; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: var(--text); cursor: pointer; font-size: 14px; }
+  .ib:hover { border-color: var(--accent); color: var(--ice); }
+  .ib.del:hover { border-color: var(--red); color: var(--red); }
+  .row { display: flex; gap: 8px; margin-top: 10px; }
+  input[type=text], input[type=number], select { flex: 1; min-width: 0; padding: 9px 11px; border-radius: 10px; border: 1px solid var(--line);
+    background: rgba(0,0,0,.3); color: var(--ice); font: inherit; outline: none; }
+  input:focus, select:focus { border-color: var(--accent); }
+  select option { background: #0b1a16; }
+  .btn { padding: 9px 14px; border-radius: 10px; border: 1px solid var(--line-hi); background: rgba(12,30,26,.8); color: var(--ice); font: inherit; cursor: pointer; white-space: nowrap; }
+  .btn:hover { border-color: var(--accent); }
+  .hint { color: var(--dim); font-size: 12.5px; margin-top: 6px; }
+  .pomo { display: flex; gap: 10px; align-items: center; }
+  .pomo label { color: var(--dim); font-size: 13px; }
+  .pomo input { width: 80px; flex: none; }
+  .ico { width: 34px; height: 34px; flex: none; border-radius: 9px; border: 1px dashed var(--line-hi); background: rgba(0,0,0,.25); cursor: pointer;
+         display: grid; place-items: center; color: var(--accent); padding: 0; }
+  .ico:hover { border-style: solid; border-color: var(--accent); }
+  .ico svg, .pgrid svg { width: 19px; height: 19px; fill: none; stroke: var(--accent); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  .emo { font-size: 18px; line-height: 1; }
+  .picker { position: fixed; inset: 0; background: rgba(2,6,5,.7); display: none; align-items: center; justify-content: center; padding: 16px; }
+  .picker.show { display: flex; }
+  .pbox { width: 100%; max-width: 480px; background: #0b1a16; border: 1px solid var(--line-hi); border-radius: 16px; padding: 16px; }
+  .pgrid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; }
+  .pgrid button { aspect-ratio: 1; border-radius: 10px; border: 1px solid var(--line); background: rgba(0,0,0,.25); cursor: pointer; display: grid; place-items: center; }
+  .pgrid button:hover { border-color: var(--accent); }
+  .note { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); padding: 8px 16px; border-radius: 999px; background: rgba(12,30,26,.95);
+          border: 1px solid var(--line-hi); color: var(--ice); opacity: 0; transition: opacity .25s; pointer-events: none; }
+  .note.show { opacity: 1; }
+</style>
+</head>
+<body>
+<h1 id="t-title">Personalizar el escritorio</h1>
+<div class="sub" id="t-sub">Los cambios se ven en el fondo al momento.</div>
+
+<section><h2 id="t-voice">Voz de AXON</h2>
+  <div class="row" style="margin-top:0"><select id="voice"></select></div>
+  <div class="hint" id="t-voicehint">Al cambiarla, AXON se reinicia en unos segundos con la voz nueva.</div>
+  <label class="tg" style="margin-top:12px"><input type="checkbox" id="banter"><span id="t-banter">Modo vacilón (se mete contigo de broma)</span></label>
+</section>
+<section><h2 id="t-panels">Paneles</h2><div class="toggles" id="panels"></div></section>
+<section><h2 id="t-color">Color</h2><div class="sw" id="accents"></div>
+  <label class="tg" style="margin-top:12px"><input type="checkbox" id="bg"><span id="t-bg">Fondo animado (partículas)</span></label></section>
+<section><h2 id="t-apps">Accesos rápidos</h2>
+  <div class="list" id="apps"></div>
+  <div class="row"><select id="preset"></select><button class="btn" id="add-preset" type="button">Añadir</button></div>
+  <div class="row"><input type="text" id="c-name" placeholder="Nombre" maxlength="24"><input type="text" id="c-url" placeholder="Web o programa"><button class="btn" id="add-custom" type="button">Añadir</button></div>
+  <div class="hint" id="t-hint">Web, ruta de un programa/carpeta, o app:Nombre.</div>
+</section>
+<section><h2>Pomodoro</h2>
+  <div class="pomo"><label id="t-focus">Concentración</label><input type="number" id="p-f" min="1" max="180"><label>min</label>
+    <label id="t-break" style="margin-left:10px">Descanso</label><input type="number" id="p-b" min="1" max="60"><label>min</label>
+    <button class="btn" id="p-save" type="button" style="margin-left:auto">OK</button></div>
+</section>
+<section><h2 id="t-upd">Actualizaciones</h2>
+  <div class="pomo"><span id="upd-info" style="flex:1;color:var(--text)">…</span><button class="btn" id="upd-btn" type="button">Buscar actualización</button></div>
+  <div class="hint" id="t-updhint">AXON se actualiza solo cada pocas horas. Con este botón lo hace ahora.</div>
+</section>
+<div class="picker" id="picker"><div class="pbox">
+  <div style="display:flex;align-items:center;margin-bottom:10px"><h2 id="pick-title" style="margin:0;flex:1">Elige un icono</h2><button class="ib" id="pick-close" type="button">✕</button></div>
+  <div class="pgrid" id="pick-grid"></div>
+  <div class="row"><input type="text" id="emoji" maxlength="8"><button class="btn" id="emoji-ok" type="button">OK</button></div>
+  <div class="row"><button class="btn" id="pick-reset" type="button" style="flex:1">Icono original</button></div>
+</div></div>
+<div class="note" id="note"></div>
+
+<script>
+(() => {
+  const BASE = "http://127.0.0.1:5075";
+  const AUTH = { "X-AXON-Token": "__HUD_TOKEN__" };
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const NAMES = { classroom: "Classroom", drive: "Drive", youtube: "YouTube", scholar: "Scholar", notebooklm: "NotebookLM", translate: "Translate",
+    gemini: "Gemini", gmail: "Gmail", whatsapp: "WhatsApp", chatgpt: "ChatGPT", outlook: "Outlook", teams: "Teams", onedrive: "OneDrive", office: "Office",
+    canva: "Canva", duolingo: "Duolingo", khan: "Khan Academy", wikipedia: "Wikipedia", spotify: "Spotify", calendar: "Google Calendar", docs: "Google Docs",
+    quizlet: "Quizlet", claude: "Claude", perplexity: "Perplexity", github: "GitHub", stackoverflow: "Stack Overflow",
+    virustotal: "VirusTotal", haveibeenpwned: "Have I Been Pwned", cyberchef: "CyberChef", shodan: "Shodan", regex101: "Regex101",
+    devdocs: "DevDocs", aistudio: "Google AI Studio", cloudflare: "Cloudflare" };
+  const ACC = { green: "#9fe0b0", rose: "#ecbea9", blue: "#8cc8ff", violet: "#c3a8ff", amber: "#ffd08a", red: "#ff9a9a" };
+  const TX = {
+    es: { title: "Personalizar el escritorio", sub: "Los cambios se ven en el fondo al momento.", panels: "Paneles", color: "Color", bg: "Fondo animado (partículas)",
+          apps: "Accesos rápidos", hint: "Web (ej. github.com/usuario), ruta de un programa/carpeta, o app:Nombre (ej. app:Visual Studio Code).", focus: "Concentración", brk: "Descanso",
+          banterT: "Modo vacilón (se mete contigo de broma). Se aplica en la próxima conversación.", voiceT: "Voz de AXON", voiceHint: "Al cambiarla, AXON se reinicia en unos segundos con la voz nueva.", voiceRestart: "AXON se reinicia con la voz nueva…",
+          upd: "Actualizaciones", updBtn: "Buscar actualización", updHint: "AXON se actualiza solo cada pocas horas. Con este botón lo hace ahora.",
+          ver: "Versión", checking: "buscando…", add: "Añadir", icon: "Cambiar icono", pickT: "Elige un icono", emojiPh: "o pega un emoji 📚", reset: "Icono original", name: "Nombre", url: "Web o programa", saved: "Guardado", choose: "Elige una app…", need: "Pon nombre y dirección", max: "Máximo 16 accesos",
+          p: { weather: "Tiempo", tasks: "Tareas de hoy", system: "Sistema", files: "Mis archivos", pomodoro: "Pomodoro", apps: "Accesos", notes: "Notas" } },
+    en: { title: "Customise the desktop", sub: "Changes show on the wallpaper right away.", panels: "Panels", color: "Colour", bg: "Animated background (particles)",
+          apps: "Quick launch", hint: "A website, the path of a program/folder, or app:Name (e.g. app:Visual Studio Code).", focus: "Focus", brk: "Break",
+          banterT: "Banter mode (playfully roasts you). Applies from the next conversation.", voiceT: "AXON's voice", voiceHint: "When you change it, AXON restarts in a few seconds with the new voice.", voiceRestart: "AXON is restarting with the new voice…",
+          upd: "Updates", updBtn: "Check for updates", updHint: "AXON updates itself every few hours. This button does it now.",
+          ver: "Version", checking: "checking…", add: "Add", icon: "Change icon", pickT: "Pick an icon", emojiPh: "or paste an emoji 📚", reset: "Original icon", name: "Name", url: "Website or program", saved: "Saved", choose: "Pick an app…", need: "Add a name and an address", max: "16 shortcuts at most",
+          p: { weather: "Weather", tasks: "Today's tasks", system: "System", files: "My files", pomodoro: "Pomodoro", apps: "Quick launch", notes: "Notes" } },
+  };
+  const ICON_SET = {
+    book: '<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 21V5M8 7h7"/>',
+    school: '<path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11v5c3 2 9 2 12 0v-5M22 9v6"/>',
+    pen: '<path d="M4 20h4L20 8l-4-4L4 16z"/><path d="M14 6l4 4"/>',
+    doc: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>',
+    sheet: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 10h16M4 15h16M10 4v16"/>',
+    calc: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 12h1M12 12h1M16 12h0M8 16h1M12 16h1M16 16v0"/>',
+    flask: '<path d="M9 3h6M10 3v6L5 19a1.5 1.5 0 0 0 1.3 2h11.4a1.5 1.5 0 0 0 1.3-2L14 9V3"/><path d="M7.5 15h9"/>',
+    brain: '<path d="M9 4a3 3 0 0 0-3 3 3 3 0 0 0-2 5 3 3 0 0 0 2 5 3 3 0 0 0 6 1V5a2 2 0 0 0-3-1zM15 4a3 3 0 0 1 3 3 3 3 0 0 1 2 5 3 3 0 0 1-2 5 3 3 0 0 1-6 1"/>',
+    bulb: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/>',
+    globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
+    lang: '<path d="M4 5h9M8.5 3v2c0 4-2 7-5 9M6 9c1.5 2.5 3.5 4 6 5"/><path d="M13 21l4-9 4 9M14.5 18h5"/>',
+    code: '<path d="M8 8l-4 4 4 4M16 8l4 4-4 4M14 5l-4 14"/>',
+    mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
+    chat: '<path d="M4 5h16v11H9l-5 4z"/>',
+    phone: '<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>',
+    calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    folder: '<path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+    cloud: '<path d="M7 18a5 5 0 1 1 .9-9.9A6 6 0 0 1 19 10a4 4 0 0 1 0 8z"/>',
+    music: '<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>',
+    video: '<rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3z"/>',
+    play: '<circle cx="12" cy="12" r="9"/><path d="M10 8l6 4-6 4z"/>',
+    image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/>',
+    camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
+    mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
+    palette: '<path d="M12 3a9 9 0 0 0 0 18c1.5 0 2-1 2-2s-1-1.5-1-2.5 1-1.5 2-1.5h2a4 4 0 0 0 4-4c0-4.5-4-8-9-8z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7" r="1"/>',
+    game: '<path d="M6 8h12a4 4 0 0 1 4 4v1a3 3 0 0 1-5.4 1.8L15 13H9l-1.6 1.8A3 3 0 0 1 2 13v-1a4 4 0 0 1 4-4z"/><path d="M7 11v3M5.5 12.5h3M16 11h.01M18 13h.01"/>',
+    trophy: '<path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8 21h8M9 17h6"/>',
+    rocket: '<path d="M12 15l-3-3c1-4 4-8 10-9-1 6-5 9-9 10z"/><path d="M9 12l-4 1 2-4h4M12 15l-1 4 4-2v-4M5 19l2-2"/>',
+    star: '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>',
+    heart: '<path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z"/>',
+    home: '<path d="M3 11l9-7 9 7v9H5v-9"/><path d="M10 20v-6h4v6"/>',
+    cart: '<path d="M3 4h2l2.5 11h11L21 7H6.5"/><circle cx="9" cy="19" r="1.5"/><circle cx="17" cy="19" r="1.5"/>',
+    map: '<path d="M9 4l-6 2v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/>',
+    briefcase: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5h6v2M3 13h18"/>',
+    coffee: '<path d="M4 9h13v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z"/><path d="M17 10h1.5a2.5 2.5 0 0 1 0 5H17M8 3v3M12 3v3"/>',
+    gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',
+    link: '<path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/>',
+  };
+  const iconSvg = k => String(k || "").startsWith("emoji:") ? `<span class="emo">${esc(k.slice(6))}</span>`
+                                                             : `<svg viewBox="0 0 24 24">${ICON_SET[k] || ICON_SET.star}</svg>`;
+  const PRESET_ICON = { classroom: "school", drive: "cloud", youtube: "play", scholar: "book", notebooklm: "doc", translate: "lang", gemini: "star",
+    gmail: "mail", whatsapp: "chat", chatgpt: "brain", outlook: "mail", teams: "chat", onedrive: "cloud", office: "doc", canva: "palette",
+    duolingo: "lang", khan: "school", wikipedia: "globe", spotify: "music", calendar: "calendar", docs: "doc", quizlet: "brain", claude: "star", perplexity: "bulb", github: "code", stackoverflow: "chat",
+    virustotal: "star", haveibeenpwned: "star", cyberchef: "gear", shodan: "globe", regex101: "code", devdocs: "book", aistudio: "brain", cloudflare: "cloud" };
+  let L = TX.es, d = null, picking = -1;
+
+  function note(m) { const n = $("note"); n.textContent = m; n.classList.add("show"); clearTimeout(n._t); n._t = setTimeout(() => n.classList.remove("show"), 1600); }
+  async function save(part) {
+    try {
+      const r = await (await fetch(BASE + "/desktop", { method: "POST", headers: { ...AUTH, "Content-Type": "application/json" }, body: JSON.stringify(part) })).json();
+      if (r.ok) { d = r; render(); note(L.saved); }
+    } catch { note("AXON?"); }
+  }
+  const VOICES = [["Fenrir", "♂ enérgica y vacilona", "♂ energetic"], ["Puck", "♂ alegre (la de antes)", "♂ upbeat (the old one)"],
+    ["Charon", "♂ grave", "♂ deep"], ["Orus", "♂ firme", "♂ firm"], ["Achird", "♂ cercana", "♂ friendly"], ["Algenib", "♂ rasposa", "♂ gravelly"],
+    ["Umbriel", "♂ tranquila", "♂ easy-going"], ["Enceladus", "♂ suave", "♂ breathy"], ["Iapetus", "♂ clara", "♂ clear"], ["Sadachbia", "♂ animada", "♂ lively"],
+    ["Kore", "♀ firme", "♀ firm"], ["Aoede", "♀ fresca", "♀ breezy"], ["Leda", "♀ juvenil", "♀ youthful"], ["Zephyr", "♀ luminosa", "♀ bright"],
+    ["Laomedeia", "♀ animada", "♀ upbeat"], ["Despina", "♀ suave", "♀ smooth"], ["Callirrhoe", "♀ relajada", "♀ easy-going"],
+    ["Sulafat", "♀ cálida", "♀ warm"], ["Achernar", "♀ dulce", "♀ soft"], ["Vindemiatrix", "♀ amable", "♀ gentle"]];
+  function render() {
+    $("voice").innerHTML = VOICES.map(v => `<option value="${v[0]}" ${(d.voice || "Fenrir") === v[0] ? "selected" : ""}>${v[0]} · ${L === TX.en ? v[2] : v[1]}</option>`).join("");
+    const hidden = new Set((d.hidden || []).map(x => x === "news" ? "notes" : x));
+    $("panels").innerHTML = Object.entries(L.p).map(([k, v]) => `<label class="tg"><input type="checkbox" data-k="${k}" ${hidden.has(k) ? "" : "checked"}>${v}</label>`).join("");
+    $("panels").querySelectorAll("input").forEach(i => i.onchange = () => {
+      const h = new Set(d.hidden || []); i.checked ? h.delete(i.dataset.k) : h.add(i.dataset.k); save({ hidden: [...h] });
+    });
+    $("accents").innerHTML = Object.entries(ACC).map(([k, c]) => `<button type="button" data-k="${k}" class="${d.accent === k ? "on" : ""}" style="background:${c}" aria-label="${k}"></button>`).join("");
+    $("accents").querySelectorAll("button").forEach(b => b.onclick = () => save({ accent: b.dataset.k }));
+    document.documentElement.style.setProperty("--accent", ACC[d.accent] || ACC.green);
+    $("bg").checked = d.bg !== false;
+    $("banter").checked = d.banter !== false;
+    const apps = d.apps || [];
+    $("apps").innerHTML = apps.map((a, i) => `<div class="item"><button class="ico" data-i="${i}" type="button" title="${L.icon}">${iconSvg(a.icon || (a.key ? PRESET_ICON[a.key] : "link"))}</button><span class="n">${esc(a.key ? (NAMES[a.key] || a.key) : a.name)}${a.url ? `<small>${esc(a.url)}</small>` : ""}</span>
+      <button class="ib" data-m="up" data-i="${i}" type="button" aria-label="Subir">↑</button><button class="ib" data-m="down" data-i="${i}" type="button" aria-label="Bajar">↓</button>
+      <button class="ib del" data-m="del" data-i="${i}" type="button" aria-label="Quitar">✕</button></div>`).join("");
+    $("apps").querySelectorAll(".ico").forEach(b => b.onclick = () => { picking = +b.dataset.i; openPicker(); });
+    $("apps").querySelectorAll(".ib").forEach(b => b.onclick = () => {
+      const a = [...apps], i = +b.dataset.i;
+      if (b.dataset.m === "del") a.splice(i, 1);
+      else { const j = b.dataset.m === "up" ? i - 1 : i + 1; if (j < 0 || j >= a.length) return; [a[i], a[j]] = [a[j], a[i]]; }
+      save({ apps: a });
+    });
+    const used = new Set(apps.filter(a => a.key).map(a => a.key));
+    $("preset").innerHTML = `<option value="">${L.choose}</option>` + (d.presets || Object.keys(NAMES)).filter(k => !used.has(k))
+      .map(k => `<option value="${k}">${esc(NAMES[k] || k)}</option>`).join("");
+    if (document.activeElement !== $("p-f")) $("p-f").value = (d.pomo || [25, 5])[0];
+    if (document.activeElement !== $("p-b")) $("p-b").value = (d.pomo || [25, 5])[1];
+  }
+  function openPicker() {
+    $("pick-grid").innerHTML = Object.keys(ICON_SET).map(k => `<button type="button" data-k="${k}" title="${k}">${iconSvg(k)}</button>`).join("");
+    $("pick-grid").querySelectorAll("button").forEach(b => b.onclick = () => setIcon(b.dataset.k));
+    $("picker").classList.add("show"); $("emoji").value = "";
+  }
+  function setIcon(k) {
+    if (picking < 0) return;
+    const a = [...(d.apps || [])]; a[picking] = { ...a[picking], icon: k }; picking = -1;
+    $("picker").classList.remove("show"); save({ apps: a });
+  }
+  $("emoji-ok").onclick = () => { const v = [...$("emoji").value.trim()].slice(0, 2).join(""); if (v) setIcon("emoji:" + v); };
+  $("pick-reset").onclick = () => setIcon("");
+  $("pick-close").onclick = () => { picking = -1; $("picker").classList.remove("show"); };
+  $("voice").onchange = () => { save({ voice: $("voice").value }); note(L.voiceRestart); };
+  $("banter").onchange = () => save({ banter: $("banter").checked });
+  $("bg").onchange = () => save({ bg: $("bg").checked });
+  $("add-preset").onclick = () => { const k = $("preset").value; if (!k) return; if ((d.apps || []).length >= 16) return note(L.max); save({ apps: [...(d.apps || []), { key: k }] }); };
+  $("add-custom").onclick = () => {
+    const name = $("c-name").value.trim(), url = $("c-url").value.trim();
+    if (!name || !url) return note(L.need);
+    if ((d.apps || []).length >= 16) return note(L.max);
+    save({ apps: [...(d.apps || []), { name, url }] }); $("c-name").value = ""; $("c-url").value = "";
+  };
+  $("p-save").onclick = () => save({ pomo: [+$("p-f").value || 25, +$("p-b").value || 5] });
+
+  async function updStatus() {
+    try {
+      const s = await (await fetch(BASE + "/update", { headers: AUTH, cache: "no-store" })).json();
+      $("upd-info").textContent = `${L.ver} ${s.version}` + (s.remote ? ` · GitHub: ${s.remote}` : "") + (s.checking ? ` · ${L.checking}` : s.last ? ` · ${s.last}` : "");
+      return s;
+    } catch { $("upd-info").textContent = "AXON?"; }
+  }
+  $("upd-btn").onclick = async () => {
+    try { await fetch(BASE + "/update", { method: "POST", headers: AUTH }); } catch {}
+    note(L.checking); let n = 0;
+    const iv = setInterval(async () => { const s = await updStatus(); if (++n > 60 || (s && !s.checking && n > 2)) clearInterval(iv); }, 2000);
+  };
+  async function init() {
+    try { const s = await (await fetch(BASE + "/state", { cache: "no-store" })).json(); if (s.lang === "en") L = TX.en; } catch {}
+    document.documentElement.lang = L === TX.en ? "en" : "es";
+    $("t-title").textContent = L.title; $("t-sub").textContent = L.sub; $("t-panels").textContent = L.panels; $("t-color").textContent = L.color;
+    $("t-bg").textContent = L.bg; $("t-apps").textContent = L.apps; $("t-hint").textContent = L.hint; $("t-focus").textContent = L.focus; $("t-break").textContent = L.brk;
+    $("add-preset").textContent = L.add; $("add-custom").textContent = L.add; $("c-name").placeholder = L.name; $("c-url").placeholder = L.url;
+    document.title = "AXON · " + L.title;
+    $("t-banter").textContent = L.banterT; $("t-voice").textContent = L.voiceT; $("t-voicehint").textContent = L.voiceHint;
+    $("t-upd").textContent = L.upd; $("upd-btn").textContent = L.updBtn; $("t-updhint").textContent = L.updHint; updStatus();
+    $("pick-title").textContent = L.pickT; $("emoji").placeholder = L.emojiPh; $("pick-reset").textContent = L.reset;
+    try { d = await (await fetch(BASE + "/desktop", { headers: AUTH, cache: "no-store" })).json(); } catch { d = null; }
+    if (d && d.ok) render(); else note("AXON?");
+  }
+  init();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,14 @@
+{
+  "AppVersion": "1.0.0.0",
+  "Title": "AXON",
+  "Thumbnail": "thumbnail.png",
+  "Preview": null,
+  "Desc": "AXON - your AI study buddy / tu compañero de estudio con IA",
+  "Author": "AXON",
+  "License": "",
+  "Contact": "",
+  "Type": 1,
+  "FileName": "index.html",
+  "Arguments": null,
+  "IsAbsolutePath": false
+}

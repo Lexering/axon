@@ -1,0 +1,762 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AXON HUD</title>
+<!--
+  AXON - animated desktop for Lively Wallpaper.
+  Talks to AXON at http://127.0.0.1:5075 (state, weather, tasks, news, Pomodoro events).
+  Lively: Settings -> Wallpaper -> Wallpaper input: Mouse (so the buttons can be clicked).
+-->
+<style>
+  :root {
+    --bg: #04080a; --bg2: #08110f; --glass: rgba(8, 20, 18, .62); --glass-hi: rgba(12, 30, 26, .78);
+    --line: rgba(159, 224, 176, .16); --line-hi: rgba(159, 224, 176, .38);
+    --cyan: #9fe0b0; --teal: #7cc39a; --ice: #e8fff0; --text: #b9d4c3; --dim: #6f8f7c;
+    --amber: #f2c27b; --red: #ff6b81; --violet: #a98bff;
+    --font: "Segoe UI Variable Display", "Segoe UI", "Inter", system-ui, sans-serif;
+    --mono: "Cascadia Code", "Consolas", monospace;
+    --r: 14px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--text); font-family: var(--font); user-select: none; }
+  canvas#bg { position: fixed; inset: 0; z-index: 0; }
+  .app { position: relative; z-index: 1; height: 100vh; display: grid;
+         grid-template-columns: minmax(300px, 23vw) 1fr minmax(300px, 23vw);
+         gap: 2vw; padding: 3.2vh 2.4vw 4vh; }
+  .col { display: flex; flex-direction: column; gap: 1.6vh; min-height: 0; }
+  .panel { background: var(--glass); border: 1px solid var(--line); border-radius: var(--r);
+           backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); padding: 1.6vh 1.2vw; }
+  .panel h3 { margin: 0 0 1.1vh; font-size: 11px; font-weight: 600; letter-spacing: .22em; text-transform: uppercase;
+              color: var(--dim); display: flex; align-items: center; gap: 8px; }
+  .panel h3::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--cyan); box-shadow: 0 0 8px var(--cyan); }
+  .panel h3 .more { margin-left: auto; letter-spacing: .08em; text-transform: none; font-weight: 500; color: var(--cyan); cursor: pointer; }
+
+  /* greeting + clock */
+  .hello { font-size: clamp(16px, 1.15vw, 22px); color: var(--text); }
+  .hello b { color: var(--ice); font-weight: 600; }
+  .clock { font-size: clamp(48px, 5vw, 96px); font-weight: 200; color: var(--ice); letter-spacing: -.02em; line-height: 1; margin: .6vh 0 .3vh; font-variant-numeric: tabular-nums; }
+  .date { font-size: clamp(13px, .9vw, 16px); color: var(--dim); }
+  .weather { display: flex; align-items: center; gap: 12px; margin-top: 1.4vh; padding-top: 1.4vh; border-top: 1px solid var(--line); }
+  .weather .ico { font-size: 30px; }
+  .weather .t { font-size: 24px; color: var(--ice); font-weight: 300; }
+  .weather .d { font-size: 12.5px; color: var(--dim); line-height: 1.35; }
+
+  /* lists */
+  .list { display: flex; flex-direction: column; gap: 6px; overflow: hidden; }
+  .row { display: flex; align-items: center; gap: 10px; padding: 7px 9px; border-radius: 9px; background: rgba(255,255,255,.025);
+         border: 1px solid transparent; font-size: 13.5px; color: var(--ice); cursor: pointer; }
+  .row:hover { border-color: var(--line-hi); background: rgba(159, 224, 176, .06); }
+  .row .dot { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--cyan); }
+  .row .dot.over { background: var(--red); box-shadow: 0 0 8px var(--red); }
+  .row .dot.today { background: var(--amber); }
+  .row .txt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row .tag { font-size: 11px; color: var(--dim); white-space: nowrap; }
+  .empty { font-size: 13px; color: var(--dim); padding: 4px 2px; }
+
+  /* exams */
+  .exam { display: flex; align-items: baseline; gap: 12px; padding: 8px 4px; border-bottom: 1px solid var(--line); }
+  .exam:last-child { border-bottom: 0; }
+  .exam .days { font-size: 30px; font-weight: 200; color: var(--ice); width: 78px; flex: none; font-variant-numeric: tabular-nums; }
+  .exam .days .tdy { font-size: 15px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+  .exam .days small { font-size: 11px; color: var(--dim); margin-left: 2px; }
+  .exam.soon .days { color: var(--amber); }
+  .exam.now .days { color: var(--red); }
+  .exam .nm { color: var(--ice); font-size: 14px; }
+  .exam .when { color: var(--dim); font-size: 12px; }
+
+  /* centre: AXON core */
+  .centre { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2.6vh; min-width: 0; }
+  .core { position: relative; width: min(34vh, 26vw); aspect-ratio: 1; cursor: pointer; }
+  .core svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  .core .label { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; pointer-events: none; }
+  .core .name { font-size: min(6.4vh, 4.8vw); font-weight: 600; letter-spacing: .32em; color: var(--ice); margin-left: .32em;
+                text-shadow: 0 0 22px rgba(159, 224, 176, .55); }
+  .state { font-family: var(--mono); font-size: 12px; letter-spacing: .3em; color: var(--cyan); text-transform: uppercase; }
+  .hint { font-size: clamp(14px, 1vw, 18px); color: var(--text); text-align: center; min-height: 1.4em; }
+  .bubble { max-width: min(46vw, 760px); text-align: center; font-size: clamp(14px, 1.05vw, 19px); line-height: 1.45; color: var(--ice);
+            min-height: 3em; opacity: .95; }
+  .bubble .who { display: block; font-size: 11px; letter-spacing: .2em; color: var(--dim); text-transform: uppercase; margin-bottom: 4px; }
+  .actions { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+  .pill { display: inline-flex; align-items: center; gap: 8px; padding: 9px 16px; border-radius: 999px; border: 1px solid var(--line);
+          background: var(--glass); color: var(--ice); font-family: var(--font); font-size: 13.5px; cursor: pointer; backdrop-filter: blur(10px); }
+  .pill:hover { border-color: var(--cyan); background: var(--glass-hi); }
+  .pill svg { width: 16px; height: 16px; stroke: var(--cyan); fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .pill.muted { border-color: rgba(255, 107, 129, .5); }
+  .pill.muted svg { stroke: var(--red); }
+
+  /* pomodoro */
+  .pomo { display: flex; align-items: center; gap: 1.2vw; }
+  .pomo .ring { position: relative; width: 108px; height: 108px; flex: none; }
+  .pomo .ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+  .pomo .ring .tm { position: absolute; inset: 0; display: grid; place-items: center; font-size: 24px; color: var(--ice); font-weight: 300; font-variant-numeric: tabular-nums; }
+  .pomo .side { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .pomo .mode { font-size: 13px; color: var(--ice); }
+  .pomo .mode small { display: block; color: var(--dim); font-size: 12px; margin-top: 2px; }
+  .btns { display: flex; gap: 6px; flex-wrap: wrap; }
+  .btn { padding: 6px 12px; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: var(--cyan); font-family: var(--font); font-size: 12.5px; cursor: pointer; }
+  .btn:hover { border-color: var(--cyan); background: rgba(159, 224, 176, .08); }
+
+  /* quick launch */
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .app-btn { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 4px; border-radius: 10px;
+             border: 1px solid var(--line); background: rgba(255,255,255,.02); color: var(--text); font-family: var(--font); font-size: 11.5px; cursor: pointer; }
+  .app-btn:hover { border-color: var(--cyan); color: var(--ice); background: rgba(159, 224, 176, .07); }
+  .app-btn svg { width: 22px; height: 22px; stroke: var(--cyan); fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* system */
+  .sysmon { display: grid; gap: 9px; font-family: var(--mono); font-size: 12.5px; }
+  .sysmon .m { display: grid; grid-template-columns: 52px 1fr 48px; align-items: center; gap: 10px; color: var(--text); }
+  .sysmon .bar { height: 6px; border-radius: 3px; background: rgba(255,255,255,.07); overflow: hidden; }
+  .sysmon .bar i { display: block; height: 100%; background: var(--cyan); box-shadow: 0 0 8px var(--cyan); transition: width .8s; }
+  .sysmon .bar i.hot { background: var(--amber); box-shadow: 0 0 8px var(--amber); }
+  .sysmon .bar i.crit { background: var(--red); box-shadow: 0 0 8px var(--red); }
+  .sysmon .v { text-align: right; color: var(--ice); }
+  .sysmon .ln { display: flex; justify-content: space-between; color: var(--dim); }
+  .sysmon .ln b { color: var(--ice); font-weight: 500; }
+  /* notes */
+  .notes { overflow-y: auto; scrollbar-width: none; flex: 1; min-height: 0; }
+  .notes::-webkit-scrollbar { display: none; }
+  .note { display: flex; align-items: flex-start; gap: 10px; padding: 7px 2px; border-bottom: 1px solid var(--line); cursor: pointer; }
+  .note:last-child { border-bottom: 0; }
+  .note .ck { flex: none; width: 16px; height: 16px; margin-top: 2px; border-radius: 50%; border: 1.5px solid var(--cyan); display: grid; place-items: center; }
+  .note.done .ck { background: var(--cyan); }
+  .note.done .ck::after { content: ""; width: 7px; height: 4px; border: 2px solid #04120c; border-top: 0; border-right: 0; transform: rotate(-45deg) translate(1px, -1px); }
+  .note .tx { flex: 1; font-size: 13.5px; color: var(--ice); line-height: 1.35; word-break: break-word; }
+  .note.done .tx { color: var(--dim); text-decoration: line-through; }
+  .note.pin .tx::before { content: "📌 "; }
+  .note .x { flex: none; opacity: 0; color: var(--dim); font-size: 13px; padding: 0 4px; }
+  .note:hover .x { opacity: 1; } .note .x:hover { color: var(--red); }
+  .note:hover .tx { color: var(--cyan); }
+  .app-btn .emo { font-size: 20px; line-height: 22px; height: 22px; display: block; }
+  .grow { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+
+  .sys { display: flex; gap: 14px; font-family: var(--mono); font-size: 11px; color: var(--dim); justify-content: flex-end; }
+  .sys b { color: var(--text); font-weight: 500; }
+  .toast { position: fixed; left: 50%; bottom: 3vh; transform: translateX(-50%); padding: 9px 16px; border-radius: 999px; background: var(--glass-hi);
+           border: 1px solid var(--line-hi); color: var(--ice); font-size: 13px; opacity: 0; transition: opacity .25s; z-index: 5; }
+  .toast.show { opacity: 1; }
+  .offline .core { filter: grayscale(1) brightness(.6); }
+  /* folder: Mis archivos / My files */
+  .folder { cursor: pointer; transition: border-color .25s, background .25s, box-shadow .25s; }
+  .folder:hover, .folder:focus-visible { border-color: var(--line-hi); background: var(--glass-hi); outline: none; }
+  .folder.over { border-color: var(--cyan); box-shadow: 0 0 0 1px var(--cyan), 0 0 34px rgba(159,224,176,.2); }
+  .folder .fh { display: flex; align-items: center; gap: 14px; }
+  .folder .fi { width: 46px; height: 46px; flex: none; transition: transform .25s; }
+  .folder:hover .fi, .folder.over .fi { transform: translateY(-2px); }
+  .folder .fi svg { width: 100%; height: 100%; fill: none; stroke: var(--cyan); stroke-width: 1.3; stroke-linejoin: round; }
+  .folder .ft { font-size: 19px; font-weight: 600; color: var(--ice); line-height: 1.15; }
+  .folder .fs { font-size: 12.5px; color: var(--dim); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .folder .thumbs { display: flex; gap: 8px; margin-top: 1.2vh; }
+  .folder .thumbs:empty { display: none; }
+  .folder .tb { position: relative; width: 42px; height: 42px; border-radius: 10px; border: 1px solid var(--line); background: rgba(0,0,0,.25);
+                overflow: hidden; display: grid; place-items: center; flex: none; }
+  .folder .tb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .folder .tb svg { width: 19px; height: 19px; fill: none; stroke: var(--cyan); stroke-width: 1.5; }
+  .folder .tb.more { font-size: 12px; color: var(--dim); }
+  .fveil { position: fixed; inset: 0; z-index: 9; background: rgba(2, 6, 5, .6); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+           display: none; align-items: center; justify-content: center; }
+  .fveil.show { display: flex; }
+  .fpanel { width: min(980px, 90vw); height: min(760px, 84vh); display: flex; flex-direction: column; background: rgba(6, 16, 14, .96);
+            border: 1px solid var(--line-hi); border-radius: 20px; box-shadow: 0 30px 80px rgba(0,0,0,.55); overflow: hidden; position: relative; user-select: none; }
+  .fpanel header { display: flex; align-items: center; gap: 10px; padding: 18px 22px 14px; border-bottom: 1px solid var(--line); }
+  .fpanel h2 { margin: 0; font-size: 24px; font-weight: 600; color: var(--ice); flex: 1; letter-spacing: .02em; }
+  .fpanel .x { background: none; border: 1px solid var(--line); color: var(--ice); width: 36px; height: 36px; border-radius: 50%; font-size: 17px; cursor: pointer; }
+  .fpanel .x:hover { border-color: var(--cyan); }
+  .fbody { flex: 1; overflow-y: auto; padding: 18px 22px 22px; }
+  .fgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; }
+  .tile { border: 1px solid var(--line); border-radius: 14px; background: var(--glass); overflow: hidden; display: flex; flex-direction: column; transition: border-color .2s; }
+  .tile:hover { border-color: var(--line-hi); }
+  .tile .th { height: 110px; flex: none; display: grid; place-items: center; background: rgba(0,0,0,.25); position: relative; overflow: hidden; }
+  .tile .th img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .tile .th svg { width: 40px; height: 40px; fill: none; stroke: var(--cyan); stroke-width: 1.4; }
+  .tile .th .ext { position: absolute; bottom: 14px; font-size: 10px; font-weight: 600; letter-spacing: .12em; color: var(--cyan); }
+  .tile .nm { padding: 8px 10px 2px; font-size: 13px; color: var(--ice); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tile .mt { padding: 0 10px 6px; font-size: 11px; color: var(--dim); }
+  .tile .ta { display: flex; gap: 4px; padding: 0 8px 8px; }
+  .tile .ta button { flex: 1; padding: 5px 0; border-radius: 8px; border: 1px solid var(--line); background: rgba(0,0,0,.2); color: var(--ice); font-size: 11.5px; cursor: pointer; font-family: var(--font); }
+  .tile .ta button:hover { border-color: var(--cyan); }
+  .tile .ta button.arm { background: var(--red); color: #2a0a12; border-color: var(--red); }
+  .drop { position: absolute; inset: 0; display: none; place-items: center; background: rgba(159,224,176,.1); border: 2px dashed var(--cyan);
+          border-radius: 20px; font-size: 26px; color: var(--ice); pointer-events: none; }
+  .fpanel.over .drop { display: grid; }
+  .fempty { text-align: center; color: var(--dim); padding: 8vh 0; font-size: 15px; line-height: 1.6; }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<canvas id="bg" aria-hidden="true"></canvas>
+<div class="app" id="app">
+  <!-- LEFT -->
+  <div class="col">
+    <section class="panel">
+      <div class="hello" id="hello">Hola</div>
+      <div class="clock" id="clock">--:--</div>
+      <div class="date" id="date"></div>
+      <div class="weather" id="weather" data-p="weather"><span class="ico">⛅</span><div><div class="t">--°</div><div class="d" data-i18n="loadingWeather">…</div></div></div>
+    </section>
+    <section class="panel" data-p="tasks">
+      <h3><span data-i18n="today">Hoy</span><span class="more" id="open-boards" data-i18n="openBoards">Abrir</span></h3>
+      <div class="list" id="tasks"><div class="empty" data-i18n="noTasks">Nada pendiente</div></div>
+    </section>
+    <section class="panel" data-p="system">
+      <h3><span data-i18n="system">Sistema</span><span class="more" id="sys-guard"></span></h3>
+      <div class="sysmon" id="sys"><div class="empty">…</div></div>
+    </section>
+    <div id="exams" hidden></div>
+    <section class="panel folder" data-p="files" id="folder" role="button" tabindex="0">
+      <h3><span data-i18n="myFiles">Mis archivos</span><span class="more" id="f-quick" data-i18n="upload">Subir</span></h3>
+      <div class="fh">
+        <div class="fi"><svg viewBox="0 0 48 48" aria-hidden="true"><defs><linearGradient id="fg" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#9fe0b0" stop-opacity=".32"/><stop offset="1" stop-color="#7cc39a" stop-opacity=".08"/></linearGradient></defs>
+          <path d="M5 13a3 3 0 0 1 3-3h10.5l4 4.5H40a3 3 0 0 1 3 3V36a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3z" fill="url(#fg)"/><path d="M5 19.5h38"/></svg></div>
+        <div style="min-width:0;flex:1"><div class="ft" id="f-title"></div><div class="fs" id="f-count"></div></div>
+      </div>
+      <div class="thumbs" id="f-recent"></div>
+    </section>
+  </div>
+
+  <!-- CENTRE -->
+  <div class="centre" id="centre">
+    <div class="core" id="core" title="Mute / unmute">
+      <svg viewBox="-120 -120 240 240" aria-hidden="true">
+        <defs>
+          <radialGradient id="glow"><stop offset="0" stop-color="#9fe0b0" stop-opacity=".35"/><stop offset="1" stop-color="#9fe0b0" stop-opacity="0"/></radialGradient>
+          <linearGradient id="arc" x1="0" x2="1"><stop offset="0" stop-color="#7cc39a"/><stop offset="1" stop-color="#9fe0b0"/></linearGradient>
+        </defs>
+        <circle r="118" fill="url(#glow)" id="halo"/>
+        <circle r="100" fill="none" stroke="rgba(159,224,176,.12)" stroke-width="1"/>
+        <g id="ticks"></g>
+        <circle id="ring1" r="88" fill="none" stroke="url(#arc)" stroke-width="2.2" stroke-dasharray="120 433" stroke-linecap="round"/>
+        <circle id="ring2" r="76" fill="none" stroke="rgba(159,224,176,.5)" stroke-width="1" stroke-dasharray="4 8"/>
+        <path id="wave" fill="none" stroke="#9fe0b0" stroke-width="1.6" stroke-linejoin="round"/>
+        <circle r="56" fill="rgba(6,18,14,.88)" stroke="rgba(159,224,176,.25)"/>
+      </svg>
+      <div class="label"><div class="name">AXON</div></div>
+    </div>
+    <div class="state" id="state">OFFLINE</div>
+    <div class="hint" id="hint"></div>
+    <div class="bubble" id="bubble"></div>
+    <div class="actions">
+      <button class="pill" id="mic" type="button"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span data-i18n="mic">Micro</span></button>
+      <button class="pill" data-win="chat" type="button"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H8l-4 4z"/></svg><span data-i18n="chat">Chat</span></button>
+      <button class="pill" data-win="boards" type="button"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="5" height="16" rx="1"/><rect x="10" y="4" width="5" height="10" rx="1"/><rect x="17" y="4" width="4" height="13" rx="1"/></svg><span data-i18n="tasks">Tareas</span></button>
+      <button class="pill" data-win="world" type="button"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg><span data-i18n="world">Mundo</span></button>
+      <button class="pill" id="customize" type="button"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span data-i18n="customize">Personalizar</span></button>
+    </div>
+  </div>
+
+  <!-- RIGHT -->
+  <div class="col">
+    <section class="panel" data-p="pomodoro">
+      <h3><span>Pomodoro</span></h3>
+      <div class="pomo">
+        <div class="ring">
+          <svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="52" fill="none" stroke="rgba(159,224,176,.12)" stroke-width="6"/>
+            <circle id="pomo-arc" cx="60" cy="60" r="52" fill="none" stroke="url(#arc)" stroke-width="6" stroke-linecap="round" stroke-dasharray="326.7" stroke-dashoffset="0"/></svg>
+          <div class="tm" id="pomo-time">25:00</div>
+        </div>
+        <div class="side">
+          <div class="mode" id="pomo-mode">Focus<small id="pomo-count">0</small></div>
+          <div class="btns">
+            <button class="btn" id="pomo-start" type="button">Start</button>
+            <button class="btn" id="pomo-reset" type="button">Reset</button>
+            <button class="btn" id="pomo-len" type="button">25/5</button>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="panel" data-p="apps">
+      <h3><span data-i18n="quick">Accesos</span><span class="more" id="apps-edit" data-i18n="edit">Editar</span></h3>
+      <div class="grid" id="apps"></div>
+    </section>
+    <section class="panel grow" data-p="notes">
+      <h3><span data-i18n="notes">Notas</span><span class="more" id="notes-new" data-i18n="newNote">+ Nueva</span></h3>
+      <div class="notes" id="notes"><div class="empty">…</div></div>
+    </section>
+    <div class="sysmon" id="sys"></div>
+  </div>
+</div>
+<div class="toast" id="toast" role="status"></div>
+<div class="fveil" id="fveil"><div class="fpanel" id="fpanel" role="dialog" aria-modal="true">
+  <header><h2 data-i18n="myFiles">Mis archivos</h2>
+    <button class="pill" id="f-up" type="button"><svg viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg><span data-i18n="uploadFiles">Subir archivos</span></button>
+    <button class="pill" id="f-openfolder" type="button"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span data-i18n="openFolder">Abrir carpeta</span></button>
+    <button class="x" id="f-close" type="button" aria-label="✕">✕</button></header>
+  <div class="fbody"><div class="fgrid" id="f-grid"></div></div>
+  <div class="drop" data-i18n="dropHere">Suelta aquí para subirlo</div>
+  <input type="file" id="f-pick" multiple hidden>
+</div></div>
+
+<script>
+(() => {
+  const BASE = "http://127.0.0.1:5075";
+  const TOKEN = "__HUD_TOKEN__";                 // filled in automatically on each PC
+  const AUTH = { "X-AXON-Token": TOKEN };
+  const DEMO = location.search.includes("demo");
+  if (location.protocol === "file:" && !DEMO) {
+    const hop = () => fetch(BASE + "/state", { cache: "no-store" }).then(r => { if (r.ok) location.replace(BASE + "/ui/index"); }).catch(() => setTimeout(hop, 3000));
+    hop();
+  }
+  const $ = id => document.getElementById(id);
+
+  // ───────── i18n ─────────
+  const T = {
+    es: { today: "Hoy", openBoards: "Abrir", noTasks: "Nada pendiente para hoy 🎉", exams: "Exámenes", noExams: "Añade un examen: «Axon, tengo examen de Historia el 15 de enero»",
+          quick: "Accesos", notes: "Notas", newNote: "+ Nueva", noNotes: "Sin notas. Dile a AXON: «apunta que mañana reviso el servidor»", listen: "Escuchar", mic: "Micro", chat: "Chat", tasks: "Tareas", world: "Mundo",
+          loadingWeather: "Cargando el tiempo…", morning: "Buenos días", afternoon: "Buenas tardes", evening: "Buenas noches",
+          LISTENING: "Te escucho", STANDBY: "Di «Axon» para hablar", THINKING: "Pensando…", SPEAKING: "Hablando", MUTED: "Micro silenciado",
+          OFFLINE: "AXON se está iniciando…", DICTATING: "Dictando", focus: "Concentración", brk: "Descanso", sessions: "sesiones hoy",
+          start: "Empezar", pause: "Pausa", reset: "Reiniciar", overdue: "atrasada", dueToday: "hoy", days: "días", daysOne: "día",
+          todayExam: "hoy", opened: "Abriendo", offlineMsg: "Inicia AXON primero", feels: "sensación", rain: "lluvia",
+          system: "Sistema", disk: "Disco", free: "Libre", battery: "Batería", repairs: "Auto-reparaciones", guardOn: "vigilando",
+          customize: "Personalizar", edit: "Editar", myFiles: "Mis archivos", upload: "Subir", uploadFiles: "Subir archivos", openFolder: "Abrir carpeta", dropHere: "Suelta aquí para subirlo",
+          emptyFolder: "Carpeta vacía", emptyHint: "Código, PDFs, capturas, logs…", files: "archivos", fileOne: "archivo", last: "Último",
+          emptyBig: "La carpeta está vacía.<br>Pulsa «Subir archivos» y elige apuntes, PDF o fotos.", open: "Abrir", toAxon: "A AXON", remove: "Quitar",
+          sure: "¿Seguro?", uploading: "Subiendo", uploaded: "subido(s)" },
+    en: { today: "Today", openBoards: "Open", noTasks: "Nothing due today 🎉", exams: "Exams", noExams: "Add an exam: “Axon, I have a History exam on January 15”",
+          quick: "Quick launch", notes: "Notes", newNote: "+ New", noNotes: "No notes. Tell AXON: «note to check the server tomorrow»", listen: "Listen", mic: "Mic", chat: "Chat", tasks: "Tasks", world: "World",
+          loadingWeather: "Loading weather…", morning: "Good morning", afternoon: "Good afternoon", evening: "Good evening",
+          LISTENING: "I'm listening", STANDBY: "Say “Axon” to talk", THINKING: "Thinking…", SPEAKING: "Speaking", MUTED: "Mic muted",
+          OFFLINE: "AXON is starting…", DICTATING: "Dictating", focus: "Focus", brk: "Break", sessions: "sessions today",
+          start: "Start", pause: "Pause", reset: "Reset", overdue: "overdue", dueToday: "today", days: "days", daysOne: "day",
+          todayExam: "today", opened: "Opening", offlineMsg: "Start AXON first", feels: "feels", rain: "rain",
+          system: "System", disk: "Disk", free: "Free", battery: "Battery", repairs: "Self-repairs", guardOn: "watching",
+          customize: "Customise", edit: "Edit", myFiles: "My files", upload: "Upload", uploadFiles: "Upload files", openFolder: "Open folder", dropHere: "Drop here to upload",
+          emptyFolder: "Empty folder", emptyHint: "Code, PDFs, screenshots, logs…", files: "files", fileOne: "file", last: "Latest",
+          emptyBig: "The folder is empty.<br>Press “Upload files” and pick notes, PDFs or photos.", open: "Open", toAxon: "To AXON", remove: "Remove",
+          sure: "Sure?", uploading: "Uploading", uploaded: "uploaded" },
+  };
+  let lang = "es", owner = "";
+  const t = k => (T[lang] || T.es)[k] ?? k;
+  function applyI18n() {
+    document.documentElement.lang = lang;
+    document.querySelectorAll("[data-i18n]").forEach(el => el.textContent = t(el.dataset.i18n));
+    renderPomo();
+  }
+  const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  function toast(msg) { const el = $("toast"); el.textContent = msg; el.classList.add("show"); clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove("show"), 2200); }
+
+  async function api(path, opts = {}) {
+    const ctrl = new AbortController(); const tm = setTimeout(() => ctrl.abort(), opts.timeout || 8000);
+    try {
+      const r = await fetch(BASE + path, { method: opts.method || "GET", headers: { ...AUTH, ...(opts.body ? { "Content-Type": "application/json" } : {}) },
+                                           body: opts.body ? JSON.stringify(opts.body) : undefined, signal: ctrl.signal, cache: "no-store" });
+      return await r.json();
+    } finally { clearTimeout(tm); }
+  }
+
+  // ───────── animated background ─────────
+  const cv = $("bg"), cx = cv.getContext("2d");
+  let W = 0, H = 0, pts = [];
+  function resize() {
+    W = cv.width = innerWidth * devicePixelRatio; H = cv.height = innerHeight * devicePixelRatio;
+    const n = Math.round((innerWidth * innerHeight) / 26000);
+    pts = Array.from({ length: n }, () => ({ x: Math.random() * W, y: Math.random() * H, vx: (Math.random() - .5) * .18, vy: (Math.random() - .5) * .18, r: Math.random() * 1.4 + .4 }));
+  }
+  addEventListener("resize", resize); resize();
+  let energy = 0;
+  function drawBg() {
+    cx.clearRect(0, 0, W, H);
+    const g = cx.createRadialGradient(W / 2, H * .45, 0, W / 2, H * .45, Math.max(W, H) * .7);
+    g.addColorStop(0, "rgba(20,60,45,.5)"); g.addColorStop(.5, "rgba(8,24,18,.4)"); g.addColorStop(1, "rgba(4,10,8,0)");
+    cx.fillStyle = g; cx.fillRect(0, 0, W, H);
+    // perspective grid
+    cx.strokeStyle = "rgba(159,224,176,.045)"; cx.lineWidth = 1;
+    const step = 64 * devicePixelRatio, off = (performance.now() / 60) % step;
+    for (let x = -off; x < W; x += step) { cx.beginPath(); cx.moveTo(x, 0); cx.lineTo(x, H); cx.stroke(); }
+    for (let y = -off; y < H; y += step) { cx.beginPath(); cx.moveTo(0, y); cx.lineTo(W, y); cx.stroke(); }
+    // particles + links
+    const link = 120 * devicePixelRatio;
+    for (const p of pts) {
+      p.x += p.vx * (1 + energy * 4); p.y += p.vy * (1 + energy * 4);
+      if (p.x < 0 || p.x > W) p.vx *= -1; if (p.y < 0 || p.y > H) p.vy *= -1;
+    }
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i];
+      cx.fillStyle = "rgba(190,250,210,.55)"; cx.beginPath(); cx.arc(a.x, a.y, a.r * devicePixelRatio, 0, 6.283); cx.fill();
+      for (let j = i + 1; j < pts.length; j++) {
+        const b = pts[j], dx = a.x - b.x, dy = a.y - b.y, d = dx * dx + dy * dy;
+        if (d < link * link) { cx.strokeStyle = `rgba(159,224,176,${.10 * (1 - Math.sqrt(d) / link)})`; cx.beginPath(); cx.moveTo(a.x, a.y); cx.lineTo(b.x, b.y); cx.stroke(); }
+      }
+    }
+  }
+
+  // ───────── AXON core ─────────
+  const ticks = $("ticks");
+  for (let i = 0; i < 72; i++) {
+    const a = i / 72 * Math.PI * 2, r1 = 104, r2 = i % 6 ? 108 : 113;
+    const l = document.createElementNS("http://www.w3.org/2000/svg", "line");
+    l.setAttribute("x1", Math.cos(a) * r1); l.setAttribute("y1", Math.sin(a) * r1); l.setAttribute("x2", Math.cos(a) * r2); l.setAttribute("y2", Math.sin(a) * r2);
+    l.setAttribute("stroke", i % 6 ? "rgba(159,224,176,.18)" : "rgba(159,224,176,.45)"); l.setAttribute("stroke-width", "1");
+    ticks.appendChild(l);
+  }
+  let live = { state: "OFFLINE", level_out: 0, level_in: 0, log: [] }, rot = 0;
+  function drawCore(tms) {
+    const lvl = Math.min(1, Math.max(live.level_out || 0, (live.level_in || 0) * .7) * 3.2);
+    energy += (lvl - energy) * .15;
+    const st = live.state;
+    rot += st === "THINKING" ? 2.6 : st === "SPEAKING" ? 1.2 : .35;
+    $("ring1").setAttribute("transform", `rotate(${rot})`);
+    $("ring2").setAttribute("transform", `rotate(${-rot * .6})`);
+    $("halo").setAttribute("r", 100 + energy * 22);
+    // waveform ring
+    const pts2 = [], N = 96, base = 64;
+    for (let i = 0; i <= N; i++) {
+      const a = i / N * Math.PI * 2;
+      const amp = (st === "SPEAKING" || st === "LISTENING" ? energy : .04) * 14;
+      const r = base + Math.sin(a * 6 + tms / 180) * amp * .6 + Math.sin(a * 11 - tms / 130) * amp * .4;
+      pts2.push(`${(Math.cos(a) * r).toFixed(1)},${(Math.sin(a) * r).toFixed(1)}`);
+    }
+    $("wave").setAttribute("d", "M" + pts2.join("L") + "Z");
+    $("wave").setAttribute("stroke", st === "MUTED" ? "#ff6b81" : st === "THINKING" ? "#a98bff" : "#9fe0b0");
+  }
+  let bgOn = true;
+  function frame(tms) { if (bgOn) drawBg(); drawCore(tms); requestAnimationFrame(frame); }
+  requestAnimationFrame(frame);
+
+  // ───────── state polling ─────────
+  let lastLogKey = "";
+  async function poll() {
+    try {
+      const r = await fetch(BASE + "/state", { cache: "no-store" });
+      const d = await r.json();
+      live = d;
+      if (d.lang && d.lang !== lang && T[d.lang]) { lang = d.lang; applyI18n(); }
+      owner = d.owner || "";
+    } catch { live = { state: "OFFLINE", level_out: 0, level_in: 0, log: [] }; }
+    document.body.classList.toggle("offline", live.state === "OFFLINE");
+    $("state").textContent = live.state;
+    $("hint").textContent = t(live.state);
+    $("mic").classList.toggle("muted", live.state === "MUTED" || !!live.muted);
+    const last = [...(live.log || [])].reverse().find(e => e.who === "ai" || e.who === "user");
+    const key = last ? last.t + last.text : "";
+    if (key !== lastLogKey) {
+      lastLogKey = key;
+      $("bubble").innerHTML = last ? `<span class="who">${last.who === "ai" ? "AXON" : esc(owner || (lang === "es" ? "Tú" : "You"))}</span>${esc(last.text)}` : "";
+    }
+    if (live.sys && live.sys.cpu != null) {
+      const s = live.sys;
+      $("sys").innerHTML = `CPU <b>${Math.round(s.cpu)}%</b> · RAM <b>${Math.round(s.ram)}%</b>` + (s.battery != null ? ` · BAT <b>${Math.round(s.battery)}%</b>` : "");
+    }
+    if (live.weather_changed && live.weather_changed !== weatherStamp) { weatherStamp = live.weather_changed; loadWeather(true); }
+  }
+  setInterval(poll, 150); poll();
+
+  // ───────── clock / greeting ─────────
+  function tick() {
+    const d = new Date(), h = d.getHours();
+    $("clock").textContent = d.toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit", hour12: false });
+    const ds = d.toLocaleDateString(lang, { weekday: "long", day: "numeric", month: "long" }); $("date").textContent = ds.charAt(0).toUpperCase() + ds.slice(1);
+    const g = h < 12 ? t("morning") : h < 20 ? t("afternoon") : t("evening");
+    $("hello").innerHTML = `${g}${owner ? `, <b>${esc(owner)}</b>` : ""}`;
+  }
+  setInterval(tick, 1000); tick();
+
+  // ───────── weather ─────────
+  let weatherStamp = 0;
+  async function loadWeather(force) {
+    try {
+      const w = await api("/weather" + (force ? "?refresh=1" : ""), { timeout: 15000 });
+      if (!w.ok) throw 0;
+      const u = w.units === "F" ? "°F" : "°C";
+      $("weather").innerHTML = `<span class="ico">${w.icon}</span><div><div class="t">${Math.round(w.temp)}${u}</div>
+        <div class="d">${esc(w.text)} · ${esc(w.location)}<br>${Math.round(w.lo)}° / ${Math.round(w.hi)}° · ${t("rain")} ${w.rain ?? 0}%</div></div>`;
+    } catch {}
+  }
+  setInterval(() => loadWeather(false), 10 * 60 * 1000); setTimeout(() => loadWeather(false), 1500);
+
+  // ───────── tasks + exams (from Boards) ─────────
+  const EXAM = /\b(exam|examen|exámen|test|parcial|final|midterm|quiz)\b/i;
+  async function loadBoards() {
+    let d;
+    try { d = await api("/boards"); } catch { return; }
+    if (!d || !d.ok) return;
+    const today = d.today, open = [], exams = [];
+    for (const b of d.boards) {
+      const done = b.columns.find(c => /^(done|hecho|terminado|completado|finished|completed)$/i.test(c)) || b.columns[b.columns.length - 1];
+      for (const x of b.tasks) {
+        if (x.column === done) continue;
+        const isExam = (x.tags || []).some(g => EXAM.test(g)) || EXAM.test(x.title);
+        if (isExam && x.due && x.due >= today) exams.push(x);
+        else if (x.due && x.due <= today) open.push({ ...x, board: b.name });
+      }
+    }
+    open.sort((a, b) => a.due.localeCompare(b.due));
+    $("tasks").innerHTML = open.length ? open.slice(0, 6).map(x =>
+      `<div class="row" data-win="boards"><span class="dot ${x.due < today ? "over" : "today"}"></span><span class="txt">${esc(x.title)}</span>
+       <span class="tag">${x.due < today ? t("overdue") : t("dueToday")}</span></div>`).join("") : `<div class="empty">${t("noTasks")}</div>`;
+    exams.sort((a, b) => a.due.localeCompare(b.due));
+    $("exams").innerHTML = exams.length ? exams.slice(0, 4).map(x => {
+      const n = Math.round((new Date(x.due) - new Date(today)) / 86400000);
+      const when = new Date(x.due + "T12:00").toLocaleDateString(lang, { weekday: "short", day: "numeric", month: "short" });
+      return `<div class="exam ${n === 0 ? "now" : n <= 7 ? "soon" : ""}"><div class="days">${n === 0 ? `<span class="tdy">${t("todayExam")}</span>` : `${n}<small>${n === 1 ? t("daysOne") : t("days")}</small>`}</div>
+        <div><div class="nm">${esc(x.title)}</div><div class="when">${when}</div></div></div>`;
+    }).join("") : `<div class="empty">${t("noExams")}</div>`;
+    document.querySelectorAll("#tasks [data-win]").forEach(el => el.onclick = () => openWin("boards"));
+  }
+  setInterval(loadBoards, 60000); setTimeout(loadBoards, 1200);
+
+
+  // ───────── system monitor ─────────
+  const fmtRate = b => b > 1048576 ? (b / 1048576).toFixed(1) + " MB/s" : Math.round(b / 1024) + " KB/s";
+  async function loadSys() {
+    if (DEMO) return;
+    let d; try { d = await api("/sysinfo"); } catch { return; }
+    if (!d || !d.ok) return;
+    const bar = (lbl, v, extra) => `<div class="m"><span>${lbl}</span><span class="bar"><i class="${v > 90 ? "crit" : v > 75 ? "hot" : ""}" style="width:${Math.min(100, v)}%"></i></span><span class="v">${Math.round(v)}%</span></div>${extra || ""}`;
+    $("sys").innerHTML = bar("CPU", d.cpu) + bar("RAM", d.ram) + bar(t("disk"), d.disk, `<div class="ln"><span>${t("free")}</span><b>${d.disk_free_gb} GB</b></div>`)
+      + `<div class="ln"><span>↑ ${fmtRate(d.up)}</span><span>↓ ${fmtRate(d.down)}</span></div>`
+      + (d.battery ? `<div class="ln"><span>${t("battery")}</span><b>${d.battery.pct}%${d.battery.plugged ? " ⚡" : ""}</b></div>` : "")
+      + `<div class="ln"><span>${t("repairs")}</span><b>${d.repairs}</b></div>`;
+    $("sys-guard").textContent = d.guard ? "🛡 " + t("guardOn") : "";
+  }
+  setInterval(loadSys, 3000); setTimeout(loadSys, 900);
+
+  // ───────── notes ─────────
+  let notesRev = null;
+  async function loadNotes() {
+    if (DEMO) return;
+    let d; try { d = await api("/notes"); } catch { return; }
+    if (!d || !d.ok) return;
+    const items = d.items || [];
+    $("notes").innerHTML = items.length ? items.slice(0, 40).map(n => `<div class="note ${n.done ? "done" : ""} ${n.pin ? "pin" : ""}" data-id="${n.id}">
+        <span class="ck"></span><span class="tx">${esc(n.text)}</span><span class="x" title="✕">✕</span></div>`).join("")
+      : `<div class="empty">${t("noNotes")}</div>`;
+    $("notes").querySelectorAll(".note").forEach(el => {
+      el.onclick = () => post("/notes", 8000, { action: "toggle", id: el.dataset.id }).then(loadNotes);
+      el.querySelector(".x").onclick = e => { e.stopPropagation(); post("/notes", 8000, { action: "delete", id: el.dataset.id }).then(loadNotes); };
+    });
+  }
+  $("notes-new").onclick = () => openWin("notes");
+  setInterval(() => { if (live && live.notes_rev !== undefined && live.notes_rev !== notesRev) { notesRev = live.notes_rev; loadNotes(); } }, 2000);
+  setInterval(loadNotes, 30000); setTimeout(loadNotes, 1500);
+
+  // ───────── actions ─────────
+  async function post(path, timeout = 15000, body) {
+    if (DEMO) return { ok: true };
+    if (live.state === "OFFLINE") { toast(t("offlineMsg")); return { ok: false }; }
+    try { return await api(path, { method: "POST", timeout, body }); } catch { return { ok: false }; }
+  }
+  const openWin = page => post(`/window?page=${page}`).then(r => r && r.ok && toast(t("opened") + "…"));
+  document.querySelectorAll("[data-win]").forEach(b => b.onclick = () => openWin(b.dataset.win));
+  $("open-boards").onclick = () => openWin("boards");
+  $("customize").onclick = () => openWin("customize");
+  $("apps-edit").onclick = () => openWin("customize");
+  const toggleMute = async () => { if (DEMO) return; try { await fetch(BASE + "/mute", { method: "POST" }); } catch {} };
+  $("mic").onclick = toggleMute; $("core").onclick = toggleMute;
+
+
+  // ───────── My files (folder) ─────────
+  const ICONS = {
+    pdf: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>',
+    doc: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>',
+    sheet: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 10h16M4 15h16M10 4v16"/>',
+    video: '<rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3z"/>',
+    audio: '<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>',
+    file: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>',
+  };
+  const fsize = n => n > 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB";
+  const thumb = f => f.kind === "image" ? `<img loading="lazy" alt="" src="${BASE}/file?name=${encodeURIComponent(f.name)}&t=${TOKEN}">`
+                                        : `<svg viewBox="0 0 24 24">${ICONS[f.kind] || ICONS.file}</svg>`;
+  let files = [];
+  function renderFolder() {
+    $("f-title").textContent = files.length ? `${files.length} ${files.length === 1 ? t("fileOne") : t("files")}` : t("emptyFolder");
+    $("f-count").textContent = files.length ? `${t("last")}: ${files[0].name}` : t("emptyHint");
+    $("f-recent").innerHTML = files.slice(0, 5).map(f => `<div class="tb" title="${esc(f.name)}">${thumb(f)}</div>`).join("")
+      + (files.length > 5 ? `<div class="tb more">+${files.length - 5}</div>` : "");
+  }
+  async function loadFiles() {
+    if (DEMO) { renderFolder(); return; }
+    let d; try { d = await api("/files"); } catch { return; }
+    if (!d || !d.ok) return;
+    files = d.items; renderFolder();
+    if ($("fveil").classList.contains("show")) renderFiles();
+  }
+  function renderFiles() {
+    const g = $("f-grid");
+    if (!files.length) { g.innerHTML = `<div class="fempty" style="grid-column:1/-1">${t("emptyBig")}</div>`; return; }
+    g.innerHTML = files.map((f, i) => `<div class="tile" data-i="${i}">
+      <div class="th">${thumb(f)}${f.kind === "image" ? "" : `<span class="ext">${esc((f.name.split(".").pop() || "").toUpperCase().slice(0, 5))}</span>`}</div>
+      <div class="nm" title="${esc(f.name)}">${esc(f.name)}</div><div class="mt">${f.mtime} · ${fsize(f.size)}</div>
+      <div class="ta"><button data-a="open" type="button">${t("open")}</button><button data-a="use" type="button">${t("toAxon")}</button><button data-a="delete" type="button">${t("remove")}</button></div></div>`).join("");
+    g.querySelectorAll(".tile").forEach(tile => tile.querySelectorAll("button").forEach(b => b.onclick = async () => {
+      const f = files[+tile.dataset.i];
+      if (b.dataset.a === "delete" && !b.classList.contains("arm")) {
+        b.classList.add("arm"); b.textContent = t("sure"); setTimeout(() => { b.classList.remove("arm"); b.textContent = t("remove"); }, 3000); return;
+      }
+      const r = await post("/files_action", 15000, { action: b.dataset.a, name: f.name });
+      if (r && r.msg) toast(r.msg);
+      if (b.dataset.a === "delete") loadFiles();
+      if (b.dataset.a === "use" && r && r.ok) closeFiles();
+    }));
+  }
+  async function upload(list) {
+    const arr = [...list].filter(f => f.size <= 100 * 1024 * 1024);
+    if (!arr.length) return;
+    let ok = 0;
+    for (const f of arr) {
+      toast(`${t("uploading")} ${f.name}…`);
+      try { const r = await fetch(`${BASE}/upload?name=${encodeURIComponent(f.name)}`, { method: "POST", headers: AUTH, body: f }); if ((await r.json()).ok) ok++; } catch {}
+    }
+    toast(`${ok}/${arr.length} ${t("uploaded")}`);
+    loadFiles();
+  }
+  function openFiles() { $("fveil").classList.add("show"); renderFiles(); loadFiles(); }
+  function closeFiles() { $("fveil").classList.remove("show"); }
+  $("folder").onclick = openFiles;
+  $("folder").onkeydown = e => { if (e.key === "Enter" || e.key === " ") openFiles(); };
+  $("f-quick").onclick = e => { e.stopPropagation(); $("f-pick").click(); };
+  $("f-close").onclick = closeFiles;
+  $("fveil").onclick = e => { if (e.target.id === "fveil") closeFiles(); };
+  $("f-up").onclick = () => $("f-pick").click();
+  $("f-pick").onchange = e => { upload(e.target.files); e.target.value = ""; };
+  $("f-openfolder").onclick = () => post("/files_action", 15000, { action: "open_folder" }).then(r => r && r.msg && toast(r.msg));
+  for (const el of [$("folder"), $("fpanel")]) {
+    el.addEventListener("dragover", e => { e.preventDefault(); el.classList.add("over"); });
+    el.addEventListener("dragleave", e => { if (!el.contains(e.relatedTarget)) el.classList.remove("over"); });
+    el.addEventListener("drop", e => { e.preventDefault(); el.classList.remove("over"); if (e.dataTransfer.files.length) { upload(e.dataTransfer.files); if (el.id === "folder") openFiles(); } });
+  }
+  window.addEventListener("dragover", e => e.preventDefault());
+  window.addEventListener("drop", e => e.preventDefault());
+  document.addEventListener("keydown", e => { if (e.key === "Escape") closeFiles(); });
+  setInterval(loadFiles, 20000); setTimeout(loadFiles, 1300);
+
+
+  // ───────── desktop customisation (config/desktop.json, edited in the «Personalizar» window) ─────────
+  const APP_NAMES = { classroom: "Classroom", drive: "Drive", youtube: "YouTube", scholar: "Scholar", notebooklm: "NotebookLM", translate: "Translate",
+    gemini: "Gemini", gmail: "Gmail", whatsapp: "WhatsApp", chatgpt: "ChatGPT", outlook: "Outlook", teams: "Teams", onedrive: "OneDrive", office: "Office",
+    canva: "Canva", duolingo: "Duolingo", khan: "Khan Academy", wikipedia: "Wikipedia", spotify: "Spotify", calendar: "Calendar", docs: "Docs",
+    quizlet: "Quizlet", claude: "Claude", perplexity: "Perplexity", github: "GitHub", stackoverflow: "Stack Overflow",
+    virustotal: "VirusTotal", haveibeenpwned: "HIBP", cyberchef: "CyberChef", shodan: "Shodan", regex101: "Regex101",
+    devdocs: "DevDocs", aistudio: "AI Studio", cloudflare: "Cloudflare" };
+  const ICON_SET = {
+    book: '<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 21V5M8 7h7"/>',
+    school: '<path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11v5c3 2 9 2 12 0v-5M22 9v6"/>',
+    pen: '<path d="M4 20h4L20 8l-4-4L4 16z"/><path d="M14 6l4 4"/>',
+    doc: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>',
+    sheet: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 10h16M4 15h16M10 4v16"/>',
+    calc: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 12h1M12 12h1M16 12h0M8 16h1M12 16h1M16 16v0"/>',
+    flask: '<path d="M9 3h6M10 3v6L5 19a1.5 1.5 0 0 0 1.3 2h11.4a1.5 1.5 0 0 0 1.3-2L14 9V3"/><path d="M7.5 15h9"/>',
+    brain: '<path d="M9 4a3 3 0 0 0-3 3 3 3 0 0 0-2 5 3 3 0 0 0 2 5 3 3 0 0 0 6 1V5a2 2 0 0 0-3-1zM15 4a3 3 0 0 1 3 3 3 3 0 0 1 2 5 3 3 0 0 1-2 5 3 3 0 0 1-6 1"/>',
+    bulb: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/>',
+    globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
+    lang: '<path d="M4 5h9M8.5 3v2c0 4-2 7-5 9M6 9c1.5 2.5 3.5 4 6 5"/><path d="M13 21l4-9 4 9M14.5 18h5"/>',
+    code: '<path d="M8 8l-4 4 4 4M16 8l4 4-4 4M14 5l-4 14"/>',
+    mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
+    chat: '<path d="M4 5h16v11H9l-5 4z"/>',
+    phone: '<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>',
+    calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    folder: '<path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+    cloud: '<path d="M7 18a5 5 0 1 1 .9-9.9A6 6 0 0 1 19 10a4 4 0 0 1 0 8z"/>',
+    music: '<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>',
+    video: '<rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3z"/>',
+    play: '<circle cx="12" cy="12" r="9"/><path d="M10 8l6 4-6 4z"/>',
+    image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/>',
+    camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
+    mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
+    palette: '<path d="M12 3a9 9 0 0 0 0 18c1.5 0 2-1 2-2s-1-1.5-1-2.5 1-1.5 2-1.5h2a4 4 0 0 0 4-4c0-4.5-4-8-9-8z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7" r="1"/>',
+    game: '<path d="M6 8h12a4 4 0 0 1 4 4v1a3 3 0 0 1-5.4 1.8L15 13H9l-1.6 1.8A3 3 0 0 1 2 13v-1a4 4 0 0 1 4-4z"/><path d="M7 11v3M5.5 12.5h3M16 11h.01M18 13h.01"/>',
+    trophy: '<path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8 21h8M9 17h6"/>',
+    rocket: '<path d="M12 15l-3-3c1-4 4-8 10-9-1 6-5 9-9 10z"/><path d="M9 12l-4 1 2-4h4M12 15l-1 4 4-2v-4M5 19l2-2"/>',
+    star: '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>',
+    heart: '<path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z"/>',
+    home: '<path d="M3 11l9-7 9 7v9H5v-9"/><path d="M10 20v-6h4v6"/>',
+    cart: '<path d="M3 4h2l2.5 11h11L21 7H6.5"/><circle cx="9" cy="19" r="1.5"/><circle cx="17" cy="19" r="1.5"/>',
+    map: '<path d="M9 4l-6 2v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/>',
+    briefcase: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5h6v2M3 13h18"/>',
+    coffee: '<path d="M4 9h13v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z"/><path d="M17 10h1.5a2.5 2.5 0 0 1 0 5H17M8 3v3M12 3v3"/>',
+    gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',
+    link: '<path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/>',
+  };
+  const iconSvg = k => String(k || "").startsWith("emoji:") ? `<span class="emo">${esc(k.slice(6))}</span>`
+                                                             : `<svg viewBox="0 0 24 24">${ICON_SET[k] || ICON_SET.star}</svg>`;
+  const APP_ICONS = {classroom: `<svg viewBox="0 0 24 24"><path d="M3 9l9-5 9 5-9 5z"/><path d="M7 11v5c3 2 7 2 10 0v-5"/></svg>`,drive: `<svg viewBox="0 0 24 24"><path d="M8 3h8l5 9-4 7H7l-4-7z"/><path d="M8 3l9 16M16 3L7 19M3 12h18"/></svg>`,youtube: `<svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="3"/><path d="M10 9l5 3-5 3z"/></svg>`,scholar: `<svg viewBox="0 0 24 24"><path d="M4 5h7v14H4zM13 5h7v14h-7z"/></svg>`,notebooklm: `<svg viewBox="0 0 24 24"><path d="M6 3h11a2 2 0 0 1 2 2v16H8a2 2 0 0 1-2-2z"/><path d="M10 8h6M10 12h6"/></svg>`,translate: `<svg viewBox="0 0 24 24"><path d="M4 5h8M8 3v2c0 4-2 7-4 8M6 9c1 2 3 4 6 5"/><path d="M13 21l4-9 4 9M14.5 18h5"/></svg>`,gemini: `<svg viewBox="0 0 24 24"><path d="M12 3c1 5 4 8 9 9-5 1-8 4-9 9-1-5-4-8-9-9 5-1 8-4 9-9z"/></svg>`,gmail: `<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>`};
+  const LINK_ICON = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>';
+  const STAR_ICON = '<svg viewBox="0 0 24 24"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg>';
+  const ACCENTS = {   // base colours of AXON's background/core are green: hue-rotate from green
+    green: ["#9fe0b0", "#7cc39a", "159,224,176", 0], blue: ["#8cc8ff", "#6fa8dc", "140,200,255", 70], violet: ["#c3a8ff", "#a58bf0", "195,168,255", 120],
+    rose: ["#ecbea9", "#d8ad7c", "236,190,170", -120], amber: ["#ffd08a", "#e8b060", "255,208,138", -95], red: ["#ff9a9a", "#e07a7a", "255,154,154", -140],
+  };
+  let deskRev = null;
+  function applyDesktop(d) {
+    const hidden = new Set((d.hidden || []).map(x => x === "news" ? "notes" : x));
+    document.querySelectorAll("[data-p]").forEach(el => el.style.display = hidden.has(el.dataset.p) ? "none" : "");
+    const a = ACCENTS[d.accent] || ACCENTS.green, root = document.documentElement.style;
+    root.setProperty("--cyan", a[0]); root.setProperty("--teal", a[1]);
+    root.setProperty("--line", `rgba(${a[2]},.16)`); root.setProperty("--line-hi", `rgba(${a[2]},.38)`);
+    const hue = a[3] ? `hue-rotate(${a[3]}deg)` : "";
+    $("bg").style.filter = hue; document.querySelector(".core svg").style.filter = hue;
+    bgOn = d.bg !== false; $("bg").style.visibility = bgOn ? "" : "hidden";
+    $("apps").innerHTML = (d.apps || []).map((x, i) => {
+      const name = x.key ? (APP_NAMES[x.key] || x.key) : x.name;
+      const PRE = { github: "code", stackoverflow: "chat", virustotal: "star", haveibeenpwned: "star", cyberchef: "gear", shodan: "globe",
+                    regex101: "code", devdocs: "book", aistudio: "brain", cloudflare: "cloud", claude: "star", chatgpt: "brain", perplexity: "bulb" };
+      const icon = x.icon ? iconSvg(x.icon) : x.key ? (APP_ICONS[x.key] || (PRE[x.key] ? iconSvg(PRE[x.key]) : STAR_ICON)) : LINK_ICON;
+      return `<button class="app-btn" data-i="${i}" type="button">${icon}${esc(name)}</button>`;
+    }).join("");
+    $("apps").querySelectorAll(".app-btn").forEach(b => b.onclick = () => {
+      const x = d.apps[+b.dataset.i];
+      toast(t("opened") + " " + b.textContent.trim() + "…");
+      post(x.key ? "/open?app=" + x.key : "/open?url=" + encodeURIComponent(x.url), 45000);
+    });
+    if (Array.isArray(d.pomo) && window.__axonSetPomo) window.__axonSetPomo(+d.pomo[0] || 25, +d.pomo[1] || 5);
+  }
+  async function loadDesktop() {
+    if (DEMO) { applyDesktop({ apps: Object.keys(APP_ICONS).map(k => ({ key: k })) }); return; }
+    try { const d = await api("/desktop"); if (d && d.ok) applyDesktop(d); } catch {}
+  }
+  setInterval(() => { if (live && live.desktop_rev !== undefined && live.desktop_rev !== deskRev) { deskRev = live.desktop_rev; loadDesktop(); } }, 2000);
+  setTimeout(loadDesktop, 600); setInterval(loadDesktop, 60000);
+
+  // ───────── Pomodoro ─────────
+  const store = { get(k, d) { try { const v = localStorage.getItem("axon-" + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+                  set(k, v) { try { localStorage.setItem("axon-" + k, JSON.stringify(v)); } catch {} } };
+  const LENGTHS = [[25, 5], [50, 10], [15, 3]];
+  window.__axonSetPomo = (f, b) => { LENGTHS[0] = [f, b]; if (!pomo.running && pomo.li === 0) { pomo.left = total(); } renderPomo(); };
+  let pomo = store.get("pomo", { li: 0, mode: "focus", endsAt: 0, left: 25 * 60, running: false, count: 0, day: "" });
+  const todayKey = new Date().toDateString();
+  if (pomo.day !== todayKey) { pomo.count = 0; pomo.day = todayKey; }
+  const total = () => (pomo.mode === "focus" ? LENGTHS[pomo.li][0] : LENGTHS[pomo.li][1]) * 60;
+  function remaining() { return pomo.running ? Math.max(0, Math.round((pomo.endsAt - Date.now()) / 1000)) : pomo.left; }
+  function renderPomo() {
+    const r = remaining();
+    $("pomo-time").textContent = `${String(Math.floor(r / 60)).padStart(2, "0")}:${String(r % 60).padStart(2, "0")}`;
+    $("pomo-arc").setAttribute("stroke-dashoffset", (326.7 * (1 - r / total())).toFixed(1));
+    $("pomo-mode").innerHTML = `${pomo.mode === "focus" ? t("focus") : t("brk")}<small>${pomo.count} ${t("sessions")}</small>`;
+    $("pomo-start").textContent = pomo.running ? t("pause") : t("start");
+    $("pomo-reset").textContent = t("reset");
+    $("pomo-len").textContent = LENGTHS[pomo.li].join("/");
+  }
+  function save() { store.set("pomo", pomo); }
+  $("pomo-start").onclick = () => {
+    if (pomo.running) { pomo.left = remaining(); pomo.running = false; }
+    else { pomo.endsAt = Date.now() + remaining() * 1000; pomo.running = true; }
+    save(); renderPomo();
+  };
+  $("pomo-reset").onclick = () => { pomo.running = false; pomo.mode = "focus"; pomo.left = total(); save(); renderPomo(); };
+  $("pomo-len").onclick = () => { if (pomo.running) return; pomo.li = (pomo.li + 1) % LENGTHS.length; pomo.left = total(); save(); renderPomo(); };
+  setInterval(() => {
+    if (pomo.running && remaining() === 0) {
+      const wasFocus = pomo.mode === "focus";
+      if (wasFocus) pomo.count++;
+      pomo.mode = wasFocus ? "break" : "focus";
+      pomo.left = total(); pomo.endsAt = Date.now() + pomo.left * 1000;     // next phase starts automatically
+      save();
+      post("/axon_event", 8000, { event: wasFocus ? "pomodoro_done" : "break_done" });
+    }
+    renderPomo();
+  }, 500);
+
+  applyI18n();
+  if (DEMO) {
+    live = { state: "LISTENING", level_out: 0, level_in: 0, log: [{ who: "ai", text: "¡Buenas! ¿Seguimos con el tema 4 de Biología o prefieres repasar las flashcards de hoy?", t: 1 }],
+             sys: { cpu: 12, ram: 48, battery: 86 } };
+    owner = "Lucía";
+  }
+})();
+</script>
+</body>
+</html>

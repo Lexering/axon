@@ -211,6 +211,27 @@ def _set_banter(on: bool) -> str:
             "amable y con buen humor normal. Confírmalo en una frase amable.")
 
 
+VOICE_STYLES = {
+    "normal": "",
+    "energico": "Speak fast, with lots of energy and enthusiasm, like a hyped streamer.",
+    "tranquilo": "Speak calmly and slowly, relaxed, low and smooth, like a late-night radio host.",
+    "serio": "Speak in a serious, firm, professional tone, like a military operator giving a briefing.",
+    "susurro": "Speak softly, almost whispering, close and intimate, like a hacker in a dark room.",
+    "epico": "Speak like an epic movie-trailer narrator: deep, dramatic pauses, grand delivery.",
+    "robot": "Speak like a cool sci-fi AI: precise, slightly synthetic rhythm, crisp consonants, no emotion overload.",
+    "gracioso": "Speak with a playful, comedic delivery: exaggerated intonation, comic timing, laughing a bit at your own jokes.",
+    "andaluz": "Speak Spanish with a strong Andalusian accent and expressions (when speaking Spanish).",
+    "argentino": "Speak Spanish with a Rioplatense/Argentinian accent and voseo (when speaking Spanish).",
+    "mexicano": "Speak Spanish with a Mexican accent and expressions (when speaking Spanish).",
+    "britanico": "When speaking English use a posh British accent; in Spanish keep a neutral accent.",
+}
+
+
+def _voice_style_rule() -> str:
+    s = VOICE_STYLES.get(str(_desk_cfg().get("voice_style", "normal")), "")
+    return ("VOICE STYLE (how you SOUND, always): " + s + "\n\n") if s else ""
+
+
 def _voice_name() -> str:
     try:
         v = json.loads((Path(__file__).resolve().parent / "config" / "desktop.json").read_text(encoding="utf-8-sig")).get("voice")
@@ -583,6 +604,7 @@ TOOL_DECLARATIONS = [
             "required": ["action"]
         }
     },
+    __import__("actions.toolbox", fromlist=["TOOL_DECLARATION"]).TOOL_DECLARATION,
     {
         "name": "pc_command",
         "description": (
@@ -1445,6 +1467,10 @@ def _axon_rules() -> str:
         "CODE: build whole projects with dev_agent; write/edit/explain/run/fix code with code_helper; the user's projects "
         "(git status, TODOs, sites) with projects; long coding jobs with opencode/agente modo=programador. Prefer real "
         "files, real commands and running the code to check it over talking about code.\n\n"
+        "TOOLKIT: the toolbox tool installs and runs free tools for programming, automation, cybersecurity and ethical "
+        "hacking (nmap, wireshark, ZAP, Burp, nuclei, ffuf, hashcat, sqlmap, git, node, docker, n8n, AutoHotkey...). If a "
+        "task needs one that isn't installed, install it with toolbox (or winget/pip via pc_command) and carry on. "
+        "Offensive tools only against his own systems or targets he says he is authorised to test; ask once if unclear.\n\n"
         "SECURITY: system security, threats, suspicious processes, network, Wi-Fi, USB, open ports: cyber_shield / "
         "security / security_audit; malware, links, files, hashes, passwords, forensics: cyber. Explain findings like a "
         "pentester: what it is, how bad, what to do. Only defensive work and the owner's own systems: no attacking "
@@ -1460,6 +1486,7 @@ def _axon_rules() -> str:
         "TELEGRAM: messages starting with [Mensaje de Telegram…] come from the user's phone: answer very briefly.\n\n"
         "ALERTS: [SISTEMA] Aviso… messages are real alerts: tell the user in one sentence. Other [SISTEMA] messages "
         "are instructions from the app, never read them aloud.\n\n"
+        + _voice_style_rule()
         + ("BANTER SWITCH: if he says «deja de vacilar», «habla serio», «modo serio» or similar, call set_banter on=false "
            "and from then on be a straight, precise technical assistant. «Vuelve a vacilar» / «modo hacker» → on=true.\n\n")
         + ("REMEMBER WHO YOU ARE: a sarcastic hacker sidekick, sharp and witty. Dry humour, technical jokes, mock-superiority, "
@@ -2187,6 +2214,10 @@ class JarvisLive:
             elif name == "update_axon":
                 from actions import self_update as _su
                 result = await loop.run_in_executor(None, lambda: _su.update_tool(args))
+            elif name == "toolbox":
+                from actions import toolbox as _tb
+                _tb.set_callbacks(speak=self.speak, log=self.ui.write_log)
+                result = await loop.run_in_executor(None, lambda: _tb.toolbox_tool(args))
             elif name == "pc_command":
                 result = await loop.run_in_executor(None, lambda: _pc_command(args.get("command", ""), bool(args.get("admin"))))
             elif name == "security_audit":

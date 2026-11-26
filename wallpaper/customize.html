@@ -65,6 +65,7 @@
 
 <section><h2 id="t-voice">Voz de AXON</h2>
   <div class="row" style="margin-top:0"><select id="voice"></select></div>
+  <div class="row"><select id="vstyle"></select></div>
   <div class="hint" id="t-voicehint">Al cambiarla, AXON se reinicia en unos segundos con la voz nueva.</div>
   <label class="tg" style="margin-top:12px"><input type="checkbox" id="banter"><span id="t-banter">Modo vacilón (se mete contigo de broma)</span></label>
 </section>
@@ -113,13 +114,13 @@
           banterT: "Modo vacilón (se mete contigo de broma). Se aplica en la próxima conversación.", voiceT: "Voz de AXON", voiceHint: "Al cambiarla, AXON se reinicia en unos segundos con la voz nueva.", voiceRestart: "AXON se reinicia con la voz nueva…",
           upd: "Actualizaciones", updBtn: "Buscar actualización", updHint: "AXON se actualiza solo cada pocas horas. Con este botón lo hace ahora.",
           ver: "Versión", checking: "buscando…", add: "Añadir", icon: "Cambiar icono", pickT: "Elige un icono", emojiPh: "o pega un emoji 📚", reset: "Icono original", name: "Nombre", url: "Web o programa", saved: "Guardado", choose: "Elige una app…", need: "Pon nombre y dirección", max: "Máximo 16 accesos",
-          p: { weather: "Tiempo", tasks: "Tareas de hoy", system: "Sistema", files: "Mis archivos", pomodoro: "Pomodoro", apps: "Accesos", notes: "Notas" } },
+          p: { weather: "Tiempo", tasks: "Tareas de hoy", command: "Centro de mando", files: "Mis archivos", pomodoro: "Pomodoro", apps: "Accesos", notes: "Notas" } },
     en: { title: "Customise the desktop", sub: "Changes show on the wallpaper right away.", panels: "Panels", color: "Colour", bg: "Animated background (particles)",
           apps: "Quick launch", hint: "A website, the path of a program/folder, or app:Name (e.g. app:Visual Studio Code).", focus: "Focus", brk: "Break",
           banterT: "Banter mode (playfully roasts you). Applies from the next conversation.", voiceT: "AXON's voice", voiceHint: "When you change it, AXON restarts in a few seconds with the new voice.", voiceRestart: "AXON is restarting with the new voice…",
           upd: "Updates", updBtn: "Check for updates", updHint: "AXON updates itself every few hours. This button does it now.",
           ver: "Version", checking: "checking…", add: "Add", icon: "Change icon", pickT: "Pick an icon", emojiPh: "or paste an emoji 📚", reset: "Original icon", name: "Name", url: "Website or program", saved: "Saved", choose: "Pick an app…", need: "Add a name and an address", max: "16 shortcuts at most",
-          p: { weather: "Weather", tasks: "Today's tasks", system: "System", files: "My files", pomodoro: "Pomodoro", apps: "Quick launch", notes: "Notes" } },
+          p: { weather: "Weather", tasks: "Today's tasks", command: "Command center", files: "My files", pomodoro: "Pomodoro", apps: "Quick launch", notes: "Notes" } },
   };
   const ICON_SET = {
     book: '<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 21V5M8 7h7"/>',
@@ -179,10 +180,18 @@
   const VOICES = [["Fenrir", "♂ enérgica y vacilona", "♂ energetic"], ["Puck", "♂ alegre (la de antes)", "♂ upbeat (the old one)"],
     ["Charon", "♂ grave", "♂ deep"], ["Orus", "♂ firme", "♂ firm"], ["Achird", "♂ cercana", "♂ friendly"], ["Algenib", "♂ rasposa", "♂ gravelly"],
     ["Umbriel", "♂ tranquila", "♂ easy-going"], ["Enceladus", "♂ suave", "♂ breathy"], ["Iapetus", "♂ clara", "♂ clear"], ["Sadachbia", "♂ animada", "♂ lively"],
+    ["Alnilam", "♂ firme y seria", "♂ firm"], ["Rasalgethi", "♂ informativa", "♂ informative"], ["Sadaltager", "♂ experta", "♂ knowledgeable"],
+    ["Schedar", "♂ equilibrada", "♂ even"], ["Zubenelgenubi", "♂ casual", "♂ casual"], ["Algieba", "♂ suave", "♂ smooth"],
     ["Kore", "♀ firme", "♀ firm"], ["Aoede", "♀ fresca", "♀ breezy"], ["Leda", "♀ juvenil", "♀ youthful"], ["Zephyr", "♀ luminosa", "♀ bright"],
     ["Laomedeia", "♀ animada", "♀ upbeat"], ["Despina", "♀ suave", "♀ smooth"], ["Callirrhoe", "♀ relajada", "♀ easy-going"],
-    ["Sulafat", "♀ cálida", "♀ warm"], ["Achernar", "♀ dulce", "♀ soft"], ["Vindemiatrix", "♀ amable", "♀ gentle"]];
+    ["Sulafat", "♀ cálida", "♀ warm"], ["Achernar", "♀ dulce", "♀ soft"], ["Vindemiatrix", "♀ amable", "♀ gentle"],
+    ["Autonoe", "♀ brillante", "♀ bright"], ["Erinome", "♀ clara", "♀ clear"], ["Gacrux", "♀ madura", "♀ mature"], ["Pulcherrima", "♀ directa", "♀ forward"]];
+  const STYLES = [["normal", "Normal", "Normal"], ["energico", "Enérgico", "Energetic"], ["tranquilo", "Tranquilo", "Calm"], ["serio", "Serio / militar", "Serious"],
+    ["susurro", "Susurro hacker", "Whisper"], ["epico", "Narrador épico", "Epic narrator"], ["robot", "IA de ciencia ficción", "Sci-fi AI"],
+    ["gracioso", "Cómico", "Comedic"], ["andaluz", "Acento andaluz", "Andalusian accent"], ["argentino", "Acento argentino", "Argentinian accent"],
+    ["mexicano", "Acento mexicano", "Mexican accent"], ["britanico", "Inglés británico", "Posh British"]];
   function render() {
+    $("vstyle").innerHTML = STYLES.map(s => `<option value="${s[0]}" ${(d.voice_style || "normal") === s[0] ? "selected" : ""}>${L === TX.en ? "Tone: " + s[2] : "Tono: " + s[1]}</option>`).join("");
     $("voice").innerHTML = VOICES.map(v => `<option value="${v[0]}" ${(d.voice || "Fenrir") === v[0] ? "selected" : ""}>${v[0]} · ${L === TX.en ? v[2] : v[1]}</option>`).join("");
     const hidden = new Set((d.hidden || []).map(x => x === "news" ? "notes" : x));
     $("panels").innerHTML = Object.entries(L.p).map(([k, v]) => `<label class="tg"><input type="checkbox" data-k="${k}" ${hidden.has(k) ? "" : "checked"}>${v}</label>`).join("");
@@ -225,6 +234,7 @@
   $("pick-reset").onclick = () => setIcon("");
   $("pick-close").onclick = () => { picking = -1; $("picker").classList.remove("show"); };
   $("voice").onchange = () => { save({ voice: $("voice").value }); note(L.voiceRestart); };
+  $("vstyle").onchange = () => { save({ voice_style: $("vstyle").value }); note(L.voiceRestart); };
   $("banter").onchange = () => save({ banter: $("banter").checked });
   $("bg").onchange = () => save({ bg: $("bg").checked });
   $("add-preset").onclick = () => { const k = $("preset").value; if (!k) return; if ((d.apps || []).length >= 16) return note(L.max); save({ apps: [...(d.apps || []), { key: k }] }); };

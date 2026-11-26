@@ -100,6 +100,9 @@
 
   /* quick launch */
   .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .grid.cmd { grid-template-columns: 1fr 1fr; }
+  .grid.cmd .app-btn { flex-direction: row; justify-content: flex-start; text-align: left; padding: 9px 10px; gap: 8px; font-size: 12px; line-height: 1.2; }
+  .grid.cmd .app-btn svg { flex: none; }
   .app-btn { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 4px; border-radius: 10px;
              border: 1px solid var(--line); background: rgba(255,255,255,.02); color: var(--text); font-family: var(--font); font-size: 11.5px; cursor: pointer; }
   .app-btn:hover { border-color: var(--cyan); color: var(--ice); background: rgba(159, 224, 176, .07); }
@@ -200,9 +203,9 @@
       <h3><span data-i18n="today">Hoy</span><span class="more" id="open-boards" data-i18n="openBoards">Abrir</span></h3>
       <div class="list" id="tasks"><div class="empty" data-i18n="noTasks">Nada pendiente</div></div>
     </section>
-    <section class="panel" data-p="system">
-      <h3><span data-i18n="system">Sistema</span><span class="more" id="sys-guard"></span></h3>
-      <div class="sysmon" id="sys"><div class="empty">…</div></div>
+    <section class="panel" data-p="command">
+      <h3><span data-i18n="command">Centro de mando</span><span class="more" id="sys-guard"></span></h3>
+      <div class="grid cmd" id="cmd"></div>
     </section>
     <div id="exams" hidden></div>
     <section class="panel folder" data-p="files" id="folder" role="button" tabindex="0">
@@ -310,7 +313,7 @@
           OFFLINE: "AXON se está iniciando…", DICTATING: "Dictando", focus: "Concentración", brk: "Descanso", sessions: "sesiones hoy",
           start: "Empezar", pause: "Pausa", reset: "Reiniciar", overdue: "atrasada", dueToday: "hoy", days: "días", daysOne: "día",
           todayExam: "hoy", opened: "Abriendo", offlineMsg: "Inicia AXON primero", feels: "sensación", rain: "lluvia",
-          system: "Sistema", disk: "Disco", free: "Libre", battery: "Batería", repairs: "Auto-reparaciones", guardOn: "vigilando",
+          command: "Centro de mando", system: "Sistema", disk: "Disco", free: "Libre", battery: "Batería", repairs: "Auto-reparaciones", guardOn: "vigilando",
           customize: "Personalizar", edit: "Editar", myFiles: "Mis archivos", upload: "Subir", uploadFiles: "Subir archivos", openFolder: "Abrir carpeta", dropHere: "Suelta aquí para subirlo",
           emptyFolder: "Carpeta vacía", emptyHint: "Código, PDFs, capturas, logs…", files: "archivos", fileOne: "archivo", last: "Último",
           emptyBig: "La carpeta está vacía.<br>Pulsa «Subir archivos» y elige apuntes, PDF o fotos.", open: "Abrir", toAxon: "A AXON", remove: "Quitar",
@@ -322,7 +325,7 @@
           OFFLINE: "AXON is starting…", DICTATING: "Dictating", focus: "Focus", brk: "Break", sessions: "sessions today",
           start: "Start", pause: "Pause", reset: "Reset", overdue: "overdue", dueToday: "today", days: "days", daysOne: "day",
           todayExam: "today", opened: "Opening", offlineMsg: "Start AXON first", feels: "feels", rain: "rain",
-          system: "System", disk: "Disk", free: "Free", battery: "Battery", repairs: "Self-repairs", guardOn: "watching",
+          command: "Command center", system: "System", disk: "Disk", free: "Free", battery: "Battery", repairs: "Self-repairs", guardOn: "watching",
           customize: "Customise", edit: "Edit", myFiles: "My files", upload: "Upload", uploadFiles: "Upload files", openFolder: "Open folder", dropHere: "Drop here to upload",
           emptyFolder: "Empty folder", emptyHint: "Code, PDFs, screenshots, logs…", files: "files", fileOne: "file", last: "Latest",
           emptyBig: "The folder is empty.<br>Press “Upload files” and pick notes, PDFs or photos.", open: "Open", toAxon: "To AXON", remove: "Remove",
@@ -499,20 +502,27 @@
   setInterval(loadBoards, 60000); setTimeout(loadBoards, 1200);
 
 
-  // ───────── system monitor ─────────
-  const fmtRate = b => b > 1048576 ? (b / 1048576).toFixed(1) + " MB/s" : Math.round(b / 1024) + " KB/s";
-  async function loadSys() {
-    if (DEMO) return;
-    let d; try { d = await api("/sysinfo"); } catch { return; }
-    if (!d || !d.ok) return;
-    const bar = (lbl, v, extra) => `<div class="m"><span>${lbl}</span><span class="bar"><i class="${v > 90 ? "crit" : v > 75 ? "hot" : ""}" style="width:${Math.min(100, v)}%"></i></span><span class="v">${Math.round(v)}%</span></div>${extra || ""}`;
-    $("sys").innerHTML = bar("CPU", d.cpu) + bar("RAM", d.ram) + bar(t("disk"), d.disk, `<div class="ln"><span>${t("free")}</span><b>${d.disk_free_gb} GB</b></div>`)
-      + `<div class="ln"><span>↑ ${fmtRate(d.up)}</span><span>↓ ${fmtRate(d.down)}</span></div>`
-      + (d.battery ? `<div class="ln"><span>${t("battery")}</span><b>${d.battery.pct}%${d.battery.plugged ? " ⚡" : ""}</b></div>` : "")
-      + `<div class="ln"><span>${t("repairs")}</span><b>${d.repairs}</b></div>`;
-    $("sys-guard").textContent = d.guard ? "🛡 " + t("guardOn") : "";
+  // ───────── command center: one tap = a job for AXON ─────────
+  const CMDS = [
+    ["scan", "shield", "Escaneo de seguridad", "Security scan", "Haz un escaneo de seguridad rápido de este PC (Defender, procesos raros, inicio automático, puertos abiertos) y dime solo lo importante."],
+    ["net", "globe", "Dispositivos en mi red", "Devices on my network", "Mira qué dispositivos hay conectados a mi red local y dime si hay alguno raro."],
+    ["ports", "gear", "Puertos abiertos", "Open ports", "Dime qué puertos tiene abiertos este PC y qué programa usa cada uno; avisa si alguno es peligroso."],
+    ["procs", "brain", "Procesos pesados", "Heavy processes", "Dime qué procesos están gastando más CPU y RAM ahora mismo y si alguno sobra."],
+    ["clean", "star", "Limpiar el PC", "Clean up", "Limpia archivos temporales y la papelera de este PC y dime cuánto espacio has liberado."],
+    ["update", "rocket", "Actualizar programas", "Update apps", "Actualiza todos los programas del PC con winget (sin preguntar por cada uno) y dime cuáles se han actualizado."],
+    ["speed", "clock", "IP y velocidad", "IP & speed", "Dime mi IP pública y local y haz una prueba rápida de velocidad de internet."],
+    ["kit", "code", "Instalar kit hacker", "Install toolkit", "Instala con toolbox el kit completo de herramientas gratuitas (programación, automatización, ciberseguridad y hacking ético)."],
+  ];
+  function renderCmds() {
+    $("cmd").innerHTML = CMDS.map(c => `<button class="app-btn" data-c="${c[0]}" type="button">${iconSvg(c[1] === "shield" ? "star" : c[1])}${lang === "en" ? c[3] : c[2]}</button>`).join("");
+    $("cmd").querySelectorAll(".app-btn").forEach(b => b.onclick = () => {
+      const c = CMDS.find(x => x[0] === b.dataset.c);
+      if (live.state === "OFFLINE") { toast(t("offlineMsg")); return; }
+      toast("→ AXON: " + b.textContent.trim());
+      post("/chat", 15000, { text: "[Centro de mando] " + c[4] });
+    });
   }
-  setInterval(loadSys, 3000); setTimeout(loadSys, 900);
+  setTimeout(renderCmds, 300);
 
   // ───────── notes ─────────
   let notesRev = null;

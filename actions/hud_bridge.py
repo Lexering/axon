@@ -330,9 +330,13 @@ WEB_APPS = {
 # ───────────────────────── desktop customisation (config/desktop.json) ─────────────────────────
 DESKTOP_FILE = CONFIG_DIR / "desktop.json"
 VOICES = ["Fenrir", "Puck", "Charon", "Orus", "Achird", "Algenib", "Umbriel", "Enceladus", "Iapetus", "Sadachbia",
-          "Kore", "Aoede", "Leda", "Zephyr", "Laomedeia", "Despina", "Callirrhoe", "Sulafat", "Achernar", "Vindemiatrix"]
+          "Alnilam", "Rasalgethi", "Sadaltager", "Schedar", "Zubenelgenubi", "Algieba",
+          "Kore", "Aoede", "Leda", "Zephyr", "Laomedeia", "Despina", "Callirrhoe", "Sulafat", "Achernar", "Vindemiatrix",
+          "Autonoe", "Erinome", "Gacrux", "Pulcherrima"]
+VOICE_STYLES = ["normal", "energico", "tranquilo", "serio", "susurro", "epico", "robot", "gracioso",
+                "andaluz", "argentino", "mexicano", "britanico"]
 DESKTOP_DEFAULT = {
-    "hidden": ["pomodoro"],               # panels not shown: weather, tasks, system, files, pomodoro, apps, notes
+    "hidden": ["pomodoro"],               # panels not shown: weather, tasks, command, files, pomodoro, apps, notes
     "accent": "green",                     # rose | blue | green | violet | amber | red
     "bg": True,                           # animated background
     "apps": [{"key": "github"}, {"key": "claude"}, {"key": "chatgpt"}, {"key": "aistudio"},
@@ -375,6 +379,9 @@ def save_desktop(new: dict) -> dict:
     voice_changed = False
     if isinstance(new.get("voice"), str) and new["voice"] in VOICES and new["voice"] != d.get("voice"):
         d["voice"] = new["voice"]
+        voice_changed = True
+    if isinstance(new.get("voice_style"), str) and new["voice_style"] in VOICE_STYLES and new["voice_style"] != d.get("voice_style"):
+        d["voice_style"] = new["voice_style"]
         voice_changed = True
     if isinstance(new.get("pomo"), list) and len(new["pomo"]) == 2:
         try:

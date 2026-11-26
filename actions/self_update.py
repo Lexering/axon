@@ -132,7 +132,7 @@ def status() -> dict:
     return {"version": local_version(), "remote": _state["remote"], "last": _state["last"], "checking": _state["checking"]}
 
 
-def start(restart_cb=None, first_delay: int = 180, every_h: float = 6):
+def start(restart_cb=None, first_delay: int = 40, every_h: float = 6):
     """Background check: a few minutes after starting, then every few hours."""
     global _restart_cb
     _restart_cb = restart_cb

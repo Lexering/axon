@@ -312,7 +312,7 @@
           LISTENING: "Te escucho", STANDBY: "Di «Axon» para hablar", THINKING: "Pensando…", SPEAKING: "Hablando", MUTED: "Micro silenciado",
           OFFLINE: "AXON se está iniciando…", DICTATING: "Dictando", focus: "Concentración", brk: "Descanso", sessions: "sesiones hoy",
           start: "Empezar", pause: "Pausa", reset: "Reiniciar", overdue: "atrasada", dueToday: "hoy", days: "días", daysOne: "día",
-          todayExam: "hoy", opened: "Abriendo", offlineMsg: "Inicia AXON primero", feels: "sensación", rain: "lluvia",
+          todayExam: "hoy", opened: "Abriendo", offlineMsg: "AXON no responde ahora mismo; reintenta en unos segundos", feels: "sensación", rain: "lluvia",
           command: "Centro de mando", system: "Sistema", disk: "Disco", free: "Libre", battery: "Batería", repairs: "Auto-reparaciones", guardOn: "vigilando",
           customize: "Personalizar", edit: "Editar", myFiles: "Mis archivos", upload: "Subir", uploadFiles: "Subir archivos", openFolder: "Abrir carpeta", dropHere: "Suelta aquí para subirlo",
           emptyFolder: "Carpeta vacía", emptyHint: "Código, PDFs, capturas, logs…", files: "archivos", fileOne: "archivo", last: "Último",
@@ -324,7 +324,7 @@
           LISTENING: "I'm listening", STANDBY: "Say “Axon” to talk", THINKING: "Thinking…", SPEAKING: "Speaking", MUTED: "Mic muted",
           OFFLINE: "AXON is starting…", DICTATING: "Dictating", focus: "Focus", brk: "Break", sessions: "sessions today",
           start: "Start", pause: "Pause", reset: "Reset", overdue: "overdue", dueToday: "today", days: "days", daysOne: "day",
-          todayExam: "today", opened: "Opening", offlineMsg: "Start AXON first", feels: "feels", rain: "rain",
+          todayExam: "today", opened: "Opening", offlineMsg: "AXON isn't answering right now; try again in a few seconds", feels: "feels", rain: "rain",
           command: "Command center", system: "System", disk: "Disk", free: "Free", battery: "Battery", repairs: "Self-repairs", guardOn: "watching",
           customize: "Customise", edit: "Edit", myFiles: "My files", upload: "Upload", uploadFiles: "Upload files", openFolder: "Open folder", dropHere: "Drop here to upload",
           emptyFolder: "Empty folder", emptyHint: "Code, PDFs, screenshots, logs…", files: "files", fileOne: "file", last: "Latest",
@@ -421,14 +421,17 @@
 
   // ───────── state polling ─────────
   let lastLogKey = "";
+  let failStreak = 0;
   async function poll() {
     try {
       const r = await fetch(BASE + "/state", { cache: "no-store" });
       const d = await r.json();
-      live = d;
+      live = d; failStreak = 0;
       if (d.lang && d.lang !== lang && T[d.lang]) { lang = d.lang; applyI18n(); }
       owner = d.owner || "";
-    } catch { live = { state: "OFFLINE", level_out: 0, level_in: 0, log: [] }; }
+    } catch {      // only «offline» after ~3 s without answer (a busy moment or a quick restart isn't «offline»)
+      if (++failStreak > 20) live = { state: "OFFLINE", level_out: 0, level_in: 0, log: [] };
+    }
     document.body.classList.toggle("offline", live.state === "OFFLINE");
     $("state").textContent = live.state;
     $("hint").textContent = t(live.state);
@@ -439,7 +442,7 @@
       lastLogKey = key;
       $("bubble").innerHTML = last ? `<span class="who">${last.who === "ai" ? "AXON" : esc(owner || (lang === "es" ? "Tú" : "You"))}</span>${esc(last.text)}` : "";
     }
-    if (live.sys && live.sys.cpu != null) {
+    if (live.sys && live.sys.cpu != null && $("sys")) {
       const s = live.sys;
       $("sys").innerHTML = `CPU <b>${Math.round(s.cpu)}%</b> · RAM <b>${Math.round(s.ram)}%</b>` + (s.battery != null ? ` · BAT <b>${Math.round(s.battery)}%</b>` : "");
     }
@@ -517,7 +520,6 @@
     $("cmd").innerHTML = CMDS.map(c => `<button class="app-btn" data-c="${c[0]}" type="button">${iconSvg(c[1] === "shield" ? "star" : c[1])}${lang === "en" ? c[3] : c[2]}</button>`).join("");
     $("cmd").querySelectorAll(".app-btn").forEach(b => b.onclick = () => {
       const c = CMDS.find(x => x[0] === b.dataset.c);
-      if (live.state === "OFFLINE") { toast(t("offlineMsg")); return; }
       toast("→ AXON: " + b.textContent.trim());
       post("/chat", 15000, { text: "[Centro de mando] " + c[4] });
     });
@@ -546,8 +548,12 @@
   // ───────── actions ─────────
   async function post(path, timeout = 15000, body) {
     if (DEMO) return { ok: true };
-    if (live.state === "OFFLINE") { toast(t("offlineMsg")); return { ok: false }; }
-    try { return await api(path, { method: "POST", timeout, body }); } catch { return { ok: false }; }
+    // try anyway: AXON may have just come back; only complain if it really doesn't answer
+    for (let i = 0; i < 3; i++) {
+      try { return await api(path, { method: "POST", timeout, body }); }
+      catch { await new Promise(r => setTimeout(r, 1500)); }
+    }
+    toast(t("offlineMsg")); return { ok: false };
   }
   const openWin = page => post(`/window?page=${page}`).then(r => r && r.ok && toast(t("opened") + "…"));
   document.querySelectorAll("[data-win]").forEach(b => b.onclick = () => openWin(b.dataset.win));
